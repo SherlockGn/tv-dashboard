@@ -1,0 +1,11 @@
+<resources>
+
+    <!-- 用框架自带的 Material 主题，不引入 AppCompat，依赖更少、构建更稳。 -->
+    <style name="Theme.TVDash" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowActionBar">false</item>
+    </style>
+
+</resources>

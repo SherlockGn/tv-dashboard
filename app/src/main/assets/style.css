@@ -1,0 +1,217 @@
+/* 电视屏幕通常是 1920x1080，用 vw/clamp 做等比缩放，10 米外也能看清。 */
+:root {
+    --bg: #0b1020;
+    --bg-2: #131a30;
+    --card: #18213b;
+    --text: #eef2ff;
+    --muted: #8e9ac0;
+    --accent: #4f8cff;
+    --accent-soft: rgba(79, 140, 255, 0.22);
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html,
+body {
+    height: 100%;
+}
+
+body {
+    background: radial-gradient(120% 100% at 50% 0%, var(--bg-2) 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+    overflow: hidden;
+}
+
+#app {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 3.2vh 4vw 2.4vh;
+    gap: 3vh;
+}
+
+/* ---------- 顶栏 ---------- */
+.topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: 0 0 auto;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 1.2vw;
+}
+
+.logo {
+    width: 3.2vw;
+    height: 1.9vw;
+    min-width: 44px;
+    min-height: 26px;
+    border-radius: 0.5vw;
+    background: var(--accent);
+    box-shadow: 0 0 2.2vw var(--accent-soft);
+    position: relative;
+}
+
+.logo::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: -0.7vw;
+    width: 1.6vw;
+    height: 0.42vw;
+    background: var(--accent);
+    border-radius: 0 0 0.3vw 0.3vw;
+    opacity: 0.7;
+}
+
+h1 {
+    font-size: clamp(28px, 2.6vw, 56px);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.sub {
+    color: var(--muted);
+    font-size: clamp(14px, 1.15vw, 26px);
+    margin-top: 0.4vh;
+}
+
+.clock {
+    text-align: right;
+}
+
+.time {
+    font-size: clamp(40px, 4.2vw, 96px);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.date {
+    color: var(--muted);
+    font-size: clamp(14px, 1.2vw, 28px);
+    margin-top: 0.6vh;
+}
+
+/* ---------- 卡片 ---------- */
+.grid {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2vw;
+    align-content: center;
+}
+
+.card {
+    background: var(--card);
+    border-radius: 1vw;
+    padding: 2.4vh 1.8vw;
+    min-height: 26vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1.2vh;
+    border: 0.25vw solid transparent;
+    outline: none;
+    transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.card:focus,
+.card:focus-visible {
+    border-color: var(--accent);
+    background: #1d2745;
+    transform: scale(1.05);
+    box-shadow: 0 0 0 0.35vw var(--accent-soft);
+}
+
+.card-title {
+    font-size: clamp(16px, 1.5vw, 34px);
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.card-value {
+    font-size: clamp(26px, 3vw, 64px);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.card-hint {
+    color: var(--muted);
+    font-size: clamp(12px, 1vw, 22px);
+}
+
+/* ---------- 底部提示 ---------- */
+.hintbar {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 2.4vw;
+    color: var(--muted);
+    font-size: clamp(12px, 1.05vw, 24px);
+}
+
+.hint b {
+    color: var(--text);
+    font-weight: 700;
+}
+
+/* ---------- 浮层 ---------- */
+.overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 8, 20, 0.78);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* [hidden] 必须能压过上面的 display:flex */
+.overlay[hidden] {
+    display: none;
+}
+
+.panel {
+    width: min(60vw, 900px);
+    background: var(--card);
+    border: 0.25vw solid var(--accent);
+    border-radius: 1.2vw;
+    padding: 3vh 2.4vw;
+    text-align: center;
+}
+
+.panel-title {
+    font-size: clamp(24px, 2.4vw, 52px);
+    margin-bottom: 1.6vh;
+}
+
+.panel-body {
+    color: var(--muted);
+    font-size: clamp(15px, 1.3vw, 30px);
+    line-height: 1.6;
+    margin-bottom: 2.4vh;
+}
+
+.panel-close {
+    font: inherit;
+    font-size: clamp(14px, 1.2vw, 26px);
+    color: var(--text);
+    background: var(--accent);
+    border: none;
+    border-radius: 0.6vw;
+    padding: 1vh 2.4vw;
+    cursor: pointer;
+    outline: none;
+}
+
+.panel-close:focus {
+    box-shadow: 0 0 0 0.4vw var(--accent-soft);
+}
