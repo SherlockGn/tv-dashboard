@@ -188,16 +188,16 @@ body {
 .clock {
     margin-left: auto;
     font-family: var(--font-num);
-    font-size: 23px;
-    font-size: 2.4vw;
+    font-size: 34px;
+    font-size: 3.6vw;
     font-weight: 300;
     color: var(--ink-1);
 }
 
 .date {
     margin-left: 1vw;
-    font-size: 11px;
-    font-size: 1.1vw;
+    font-size: 14px;
+    font-size: 1.5vw;
     color: var(--ink-3);
 }
 
