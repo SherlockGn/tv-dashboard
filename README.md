@@ -37,6 +37,7 @@ tools/
 ├── weather.js         天气/空气质量抓取 + 缓存（零依赖）
 ├── lunar.js           农历换算（来自 birthday 项目，算农历生日用）
 ├── transcode.js       视频转码：任意格式 → VP9/WebM
+├── tvscreen.js        截电视屏幕（adb screencap → PNG）
 ├── gen-icons.js       生成图标/横幅的 PNG（零依赖）
 └── ci-watch.js        监控 GitHub Actions 运行
 .github/workflows/
@@ -284,6 +285,17 @@ webView.settings.mediaPlaybackRequiresUserGesture = false
 给 WebView，页面就能收到可信 keydown，手势自然成立，连上面那行都不用。
 代价是按键映射要从 APK 挪到网页侧（Android keycode → DOM `e.key`），
 且 `DPAD_CENTER` 在 WebView 里给不给 `e.key='Enter'` 还需要再验一次。
+
+## 截电视屏幕
+
+```bash
+node tools/tvscreen.js                      # → ~/Downloads/tv-screen.png
+node tools/tvscreen.js shot.png             # 指定输出文件
+node tools/tvscreen.js shot.png 192.168.1.5:5555   # 指定设备
+```
+
+设备不在线会提示先 `adb connect`。这台机器上的 adb 调用会经过一层 wrapper，
+stdout 里会多出一行提示文字，脚本按 PNG 魔数自动剥掉，保证拿到的是能直接看的图。
 
 ## 省电模式
 
