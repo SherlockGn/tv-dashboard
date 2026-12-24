@@ -4,6 +4,8 @@ import PhotosApp from './PhotosApp.vue';
 import TetrisApp from './TetrisApp.vue';
 import SnakeApp from './SnakeApp.vue';
 import MinesweeperApp from './MinesweeperApp.vue';
+import G2048App from './G2048App.vue';
+import MemoryApp from './MemoryApp.vue';
 
 /* 应用注册表：加一个 app 就在这加一项。
  * 每项：{ id, name, icon(内联 SVG 字符串), component }
@@ -65,5 +67,24 @@ export const APPS = [
             '<path d="M24 6v8M24 34v8M6 24h8M34 24h8M11 11l6 6M31 31l6 6M37 11l-6 6M17 31l-6 6" ' +
             'stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
         component: MinesweeperApp
+    },
+    {
+        id: 'g2048',
+        name: '2048',
+        icon: '<svg viewBox="0 0 48 48" fill="none">' +
+            '<rect x="6" y="6" width="17" height="17" rx="2" stroke="currentColor" stroke-width="2.4"/>' +
+            '<rect x="25" y="6" width="17" height="17" rx="2" stroke="currentColor" stroke-width="2.4"/>' +
+            '<rect x="6" y="25" width="17" height="17" rx="2" stroke="currentColor" stroke-width="2.4"/>' +
+            '<rect x="25" y="25" width="17" height="17" rx="2" fill="currentColor"/></svg>',
+        component: G2048App
+    },
+    {
+        id: 'memory',
+        name: '翻牌',
+        icon: '<svg viewBox="0 0 48 48" fill="none">' +
+            '<rect x="6" y="14" width="22" height="26" rx="3" stroke="currentColor" stroke-width="2.4" opacity="0.55"/>' +
+            '<rect x="20" y="8" width="22" height="26" rx="3" stroke="currentColor" stroke-width="2.4"/>' +
+            '<path d="M31 15l6 6-6 6-6-6z" fill="currentColor"/></svg>',
+        component: MemoryApp
     }
 ];

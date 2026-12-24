@@ -73,9 +73,9 @@ export default {
 .al-tile {
     display: inline-block;
     vertical-align: top;
-    width: 13vw;
-    margin: 0 0.8vw 2vw 0.8vw;
-    padding: 1.6vw 0 1.2vw 0;
+    width: 10.4vw;
+    margin: 0 0.6vw 2vw 0.6vw;
+    padding: 1.4vw 0 1.1vw 0;
     border: 1px solid var(--hairline);
     border-radius: 1vw;
     background: rgba(255, 255, 255, 0.05);
@@ -90,19 +90,19 @@ export default {
 }
 
 .al-icon {
-    height: 4vw;
-    margin-bottom: 0.6vw;
+    height: 3.6vw;
+    margin-bottom: 0.5vw;
     line-height: 0;
 }
 
 .al-icon >>> svg {
-    width: 4vw;
-    height: 4vw;
+    width: 3.6vw;
+    height: 3.6vw;
 }
 
 .al-name {
-    font-size: 13px;
-    font-size: 1.3vw;
-    letter-spacing: 0.05em;
+    font-size: 12px;
+    font-size: 1.2vw;
+    letter-spacing: 0.02em;
 }
 </style>
