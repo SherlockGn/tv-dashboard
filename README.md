@@ -38,6 +38,7 @@ tools/
 ├── serve.js           本地仪表盘服务器（零依赖）
 ├── weather.js         天气/空气质量抓取 + 缓存（零依赖）
 ├── photos.js          照片浏览后端：目录列表 + 缩略图 + 大图（零依赖）
+├── mkthumbs.js       批量预热缩略图（走 share-my-file 的 /api/thumb）
 ├── lunar.js           农历换算（来自 birthday 项目，算农历生日用）
 ├── transcode.js       视频转码：任意格式 → VP9/WebM
 ├── tvscreen.js        截电视屏幕（adb screencap → PNG）
@@ -135,6 +136,9 @@ GET /api/pb/full?src=smf&dir=百日&file=xxx.jpg         大图（长边 1600）
 - 缩略图/大图只存在服务器内存里（LRU 64MB），**不往磁盘写**——不复制私人照片进仓库。
 - smf 的大图用 ffmpeg 压（能直接读 HTTP 输入），ffmpeg 路径可用环境变量 `FFMPEG` 覆盖，
   默认还会去 `C:/Users/Neko Gong/Documents/ffmpeg-*/bin/ffmpeg.exe` 找。
+- 缩略图由 share-my-file 自己生成并缓存（`/api/thumb/{路径}?size=N`）。
+  想先把整个相册预热一遍：`node tools/mkthumbs.js`（默认 `G:/喵喵相册`，只发 GET，不改任何文件；
+  442 张约 3 分钟，预热后单张 ~0.09s，`/api/cache` 会涨三四十 MB）。
 
 ## 生日
 
