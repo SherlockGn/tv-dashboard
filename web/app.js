@@ -191,7 +191,9 @@
         }, 6000);
     }
 
-    if (typeof fetch === 'function') {
+    // 背景照片暂时关掉（图片文件还留在 photos/ 里，改回 true 就恢复）
+    var SHOW_PHOTOS = false;
+    if (SHOW_PHOTOS && typeof fetch === 'function') {
         fetch('/api/photos')
             .then(function (r) { return r.json(); })
             .then(function (list) {
