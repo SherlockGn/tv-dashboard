@@ -3,8 +3,8 @@
 装到智能电视上的仪表盘。**APK 里不含任何仪表盘内容**，只负责显示：
 
 - **APK**（`app/`）：全屏 WebView 壳，去固定地址加载仪表盘
-- **仪表盘**（`web/`）：纯 HTML/CSS/JS，由本机 `node tools/serve.js` 发出去
-- **改内容不用重编 APK**：改完 `web/` 里的文件，电视上按【菜单键】重新加载即可
+- **仪表盘**（`web-src/` → `dist/`）：Vue 2.7 + Vite，构建产物由本机 `node tools/serve.js` 发出去
+- **改内容不用重编 APK**：`cd web-src && npm run build` 后，电视上按【菜单键】重新加载即可
 
 ## 目录
 
@@ -17,11 +17,19 @@ app/                     ← 只有 APK 壳，不含仪表盘内容
     └── res/
         ├── values/config.xml ← dashboard_url：服务器地址，改这里要重编 APK
         └── ...               图标、TV 启动横幅
-web/                     ← 仪表盘本体（唯一一份）
+web-src/                  ← 仪表盘本体（Vue 2.7 + Vite）
+├── package.json
+├── vite.config.mjs      构建到 ../dist，目标 Chrome 66
 ├── dash.html
-├── style.css
-├── app.js
-└── video.js          视频层：按文件夹选片 + 播放
+└── src/
+    ├── main.js
+    ├── App.vue          时钟 / 天气 / 生日 / 省电模式 / 应用宿主（按键路由）
+    ├── styles.css
+    ├── components/AppList.vue
+    └── apps/
+        ├── index.js     应用注册表（加 app 就在这里加一项）
+        └── VideosApp.vue  视频 app：按文件夹选片 + 播放
+dist/                    ← 构建产物（不入库），tools/serve.js 从这里发页面
 photos/                  ← 轮播照片（jpg/png/webp，按文件名排序播放）
 videos/                  ← 视频，按子文件夹分组（转码产物，不入库）
 tools/
@@ -58,8 +66,14 @@ node --use-system-ca tools/serve.js 9000  # 换端口
 
 **2. 改仪表盘**
 
-改 `web/` 里的 `dash.html` / `style.css` / `app.js`，浏览器直接开
-<http://laptop.local-ip.sh:8000/dash.html> 预览，电视上按【菜单键】重载。
+改 `web-src/` 里的文件，然后：
+
+```bash
+cd web-src && npm run build
+```
+
+浏览器直接开 <http://laptop.local-ip.sh:8000/dash.html> 预览，电视上按【菜单键】重载。
+（`dist/` 是构建产物、不入库；`tools/serve.js` 改过源码后要重启才生效。）
 
 ## 天气 / 空气质量
 
@@ -171,23 +185,26 @@ adb install -r app-release.apk
 
 | 键 | 作用 |
 |---|---|
-| 下 | 从仪表盘进入视频层 |
-| 上下 | 浏览时选择；播放时调音量 |
-| 左右 | 浏览时切换文件夹栏 / 文件栏；播放时快退快进 10 秒 |
-| OK | 浏览时确认（进文件夹 / 放片）；播放时暂停 / 继续 |
-| 返回 | 逐层退出（播放 → 浏览 → 关视频层 → 退出 app） |
+| 下 | 从仪表盘进入应用列表 |
+| 左右 | 应用列表里选应用；视频里浏览时切文件夹栏 / 文件栏，播放时快退快进 10 秒 |
+| 上下 | 视频里浏览时选择；播放时调音量 |
+| OK | 打开应用；视频里浏览时确认（进文件夹 / 放片），播放时暂停 / 继续 |
+| 返回 | 逐层退出（播放 → 浏览 → 应用列表 → 仪表盘 → 退出 app） |
 | 菜单 | 重新连接服务器加载仪表盘 |
 
 网页和 APK 用的是同一套接口：APK 里由 `MainActivity` 把按键转成
-`window.tvKey(name)` / `window.tvBack()`，浏览器里由 `video.js` 自己监听键盘。
+`window.tvKey(name)` / `window.tvBack()`，浏览器里由 `App.vue` 自己监听键盘。
 
 > `window.tvBack()` 返回**字符串** `'1'`（网页自己消费了）或 `'0'`（没消费，APK 退出 app）。
 > APK 那边直接拿这个返回值判断，**不能在外面再套一层比较**——套了以后回调拿到的是
 > 布尔值 `true`，里面没有字符 `'1'`，会被误判成"没消费"，按【返回】直接把 app 关掉。
 
-## 视频
+## 应用与视频
 
-电视上按【下】进视频层：左边一栏是文件夹，右边一栏是文件，OK 播放。
+仪表盘底部有「▼ 应用」胶囊：按【下】进入应用列表，视频是第一个 app
+（注册表在 `web-src/src/apps/index.js`，加一个 app 就加一项）。
+
+视频 app 里：左边一栏是文件夹，右边一栏是文件，OK 播放；返回先回应用列表，再回仪表盘。
 
 - 服务器接口：`GET /api/videos` 给列表，`GET /videos/<文件夹>/<文件名>` 取文件
   （支持 Range / 206，所以能拖进度、能快进快退）。
@@ -211,7 +228,7 @@ adb install -r app-release.apk
 
 原生媒体控件在 WebView 里只吃鼠标/触摸，不吃键盘。而且那条控件条会压在画面上
 （底部一整条白底，含进度、音量、下载），所以干脆自己做播放状态和控件，
-`play()` 由 `web/video.js` 调。
+`play()` 由 `web-src/src/apps/VideosApp.vue` 调。
 
 ### Chrome 66 的 `preload` 坑
 
@@ -227,7 +244,7 @@ adb install -r app-release.apk
 | `preload=metadata` + 延后 500ms 再 `play()` | 正常 |
 | `preload=auto` + 立刻 `play()` | 正常 |
 
-所以 `web/video.js` 里显式设了 `el.video.preload = 'auto'`（HTML 上的属性也一并改成
+所以 `web-src/src/apps/VideosApp.vue` 里显式设了 `v.preload = 'auto'`（模板上的属性也一并改成
 `auto`）。**在本地桌面 Chrome 上复现不了**——只有电视上那个老引擎才有这个毛病。
 
 ### 有声播放与「用户手势」
@@ -255,7 +272,7 @@ webView.settings.mediaPlaybackRequiresUserGesture = false
 
 ## 省电模式
 
-默认每天 0:00–6:00 自动进入（`web/app.js` 里的 `PS_START` / `PS_END`）：
+默认每天 0:00–6:00 自动进入（`web-src/src/App.vue` 里的 `PS_START` / `PS_END`）：
 
 - 屏幕换成纯黑底，中间只留一个很淡的时钟；底下的光晕等动画隐藏
 - 停掉天气、生日的 10 分钟定时轮询；时间段内打开/刷新页面也不先拉数据
@@ -267,4 +284,5 @@ webView.settings.mediaPlaybackRequiresUserGesture = false
 
 - Gradle 8.7 / AGP 8.5.2 / Kotlin 1.9.24 / compileSdk 34 / minSdk 21
 - 不依赖 AppCompat 和 Compose，只用框架自带的 `Activity` + `WebView`
-- 仪表盘是纯 HTML/CSS/JS，无构建步骤
+- 仪表盘用 Vue 2.7 + Vite 构建（目标 Chrome 66），源码在 `web-src/`，产物在 `dist/`；
+  每加一个 app 就是 `web-src/src/apps/` 下一个组件，再在 `index.js` 注册

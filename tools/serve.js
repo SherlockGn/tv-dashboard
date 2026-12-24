@@ -1,8 +1,8 @@
 /**
- * 本地仪表盘服务器：把 web/ 目录用 HTTP 暴露出去。
+ * 本地仪表盘服务器：把 dist/ 目录（web-src 的构建产物）用 HTTP 暴露出去。
  *
  * 电视上的 APK 会去 http://<你的局域网IP>:<端口>/dash.html 加载仪表盘，
- * 所以改完 web/ 里的文件，只要电视刷新一下就是新的，
+ * 所以改完 web-src/ 里的文件、跑 npm run build 后，电视刷新一下就是新的，
  * 不需要重新编译 APK。
  *
  *   node tools/serve.js         默认 0.0.0.0:8000
@@ -15,7 +15,7 @@ const os = require('os');
 const vm = require('vm');
 const weather = require('./weather');
 
-const ROOT = path.join(__dirname, '..', 'web');
+const ROOT = path.join(__dirname, '..', 'dist'); // Vue 构建产物（web-src/ → npm run build）
 const PHOTOS = path.join(__dirname, '..', 'photos');
 const VIDEOS = path.join(__dirname, '..', 'videos');
 const ANNIVERSARIES = path.join(__dirname, '..', 'anniversaries.json');
@@ -356,7 +356,7 @@ server.listen(PORT, '0.0.0.0', () => {
             }
         }
     }
-    console.log('\n改完 web/ 里的文件，电视上按【菜单键】重新加载即可生效。');
+    console.log('\n改完 web-src/ 里的文件，跑 npm run build 后电视上按【菜单键】重新加载即可生效。');
     console.log('天气接口：http://<上面的地址>/api/weather');
     if (!process.execArgv.some((a) => a.indexOf('--use-system-ca') >= 0)) {
         console.log('提示：没加 --use-system-ca 的话，天气接口可能连不上外网。');
