@@ -113,9 +113,14 @@ class MainActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
-    /** 网页自己消费了返回键就关浮层，否则退出 app。 */
+    /** 网页自己消费了返回键就关浮层，否则退出 app。
+     *
+     * 注意：这里直接取 window.tvBack() 的返回值（'1' = 网页已消费），
+     * 不能在外面套一层比较——套了以后回调拿到的是布尔值 true，
+     * 结果里没有字符 '1'，会误判成「网页没消费」而把 app 关掉。
+     */
     private fun handleBack() {
-        webView.evaluateJavascript("(window.tvBack && window.tvBack()) === '1'") { result ->
+        webView.evaluateJavascript("window.tvBack ? window.tvBack() : '0'") { result ->
             if (result == null || !result.contains("1")) {
                 finish()
             }

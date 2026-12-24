@@ -169,6 +169,10 @@ adb install -r app-release.apk
 网页和 APK 用的是同一套接口：APK 里由 `MainActivity` 把按键转成
 `window.tvKey(name)` / `window.tvBack()`，浏览器里由 `video.js` 自己监听键盘。
 
+> `window.tvBack()` 返回**字符串** `'1'`（网页自己消费了）或 `'0'`（没消费，APK 退出 app）。
+> APK 那边直接拿这个返回值判断，**不能在外面再套一层比较**——套了以后回调拿到的是
+> 布尔值 `true`，里面没有字符 `'1'`，会被误判成"没消费"，按【返回】直接把 app 关掉。
+
 ## 视频
 
 电视上按【下】进视频层：左边一栏是文件夹，右边一栏是文件，OK 播放。
@@ -196,6 +200,23 @@ adb install -r app-release.apk
 原生媒体控件在 WebView 里只吃鼠标/触摸，不吃键盘。而且那条控件条会压在画面上
 （底部一整条白底，含进度、音量、下载），所以干脆自己做播放状态和控件，
 `play()` 由 `web/video.js` 调。
+
+### Chrome 66 的 `preload` 坑
+
+电视上的 WebView 里，`preload="metadata"` + 立刻调 `play()` 会**把这次加载丢掉**：
+元素永远停在 `readyState=1`（metadata 有了，画面出不来、时间不走、`buffered` 是空的），
+但 `play()` 的 promise 是 resolve 的、`paused` 也会变成 false，看起来"在播"，其实没动。
+
+电视上实测过：
+
+| 写法 | 结果 |
+|---|---|
+| `preload=metadata` + 立刻 `play()` | 卡死（readyState=1，t 不动） |
+| `preload=metadata` + 延后 500ms 再 `play()` | 正常 |
+| `preload=auto` + 立刻 `play()` | 正常 |
+
+所以 `web/video.js` 里显式设了 `el.video.preload = 'auto'`（HTML 上的属性也一并改成
+`auto`）。**在本地桌面 Chrome 上复现不了**——只有电视上那个老引擎才有这个毛病。
 
 ### 有声播放与「用户手势」
 

@@ -193,6 +193,11 @@
         mutedByFallback = false;
         el.layer.classList.add('playing');
         el.name.textContent = file.name;
+        // Chrome 66 的 WebView 有个坑：preload=metadata 时，如果在 metadata 还在下载
+        // 中就调 play()，这次加载会被丢掉——元素永远停在 readyState=1，
+        // 画面出不来、时间也不走（电视上实测过）。
+        // 改成 preload=auto 就正常了。
+        el.video.preload = 'auto';
         el.video.src = file.url;
         el.video.load();
         startPlay();
