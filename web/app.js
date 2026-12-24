@@ -12,6 +12,13 @@
 
     var WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
+    // 预览用：地址带 ?mock=2026-08-12 时，把「今天」固定成那天
+    //（只影响时钟的日期和生日，时间还是真实时间；不带参数就正常）
+    var MOCK = (function () {
+        var m = /[?&]mock=(\d{4})-(\d{2})-(\d{2})/.exec(location.search);
+        return m ? m[1] + '-' + m[2] + '-' + m[3] : '';
+    })();
+
     function pad(n) {
         return n < 10 ? '0' + n : '' + n;
     }
@@ -27,6 +34,10 @@
 
     function tick() {
         var d = new Date();
+        if (MOCK) {
+            var m = MOCK.split('-');
+            d = new Date(Number(m[0]), Number(m[1]) - 1, Number(m[2]), d.getHours(), d.getMinutes(), d.getSeconds());
+        }
         setText('time', pad(d.getHours()) + ':' + pad(d.getMinutes()));
         setText('date', (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + WEEKDAYS[d.getDay()]);
     }
@@ -241,7 +252,7 @@
         if (typeof fetch !== 'function') {
             return;
         }
-        fetch('/api/birthdays')
+        fetch('/api/birthdays' + (MOCK ? '?mock=' + MOCK : ''))
             .then(function (r) { return r.json(); })
             .then(function (list) {
                 renderBirthday(list);

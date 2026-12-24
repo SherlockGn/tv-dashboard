@@ -191,9 +191,15 @@ function lunarToday(now) {
     }
 }
 
+/** 预览用：?mock=YYYY-MM-DD 指定「今天」，不带就用真实日期。 */
+function parseMockDate(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0) : null;
+}
+
 /** 从 birthday 项目（BIRTHDAY_API，默认 127.0.0.1:2999）取全部生日，
  *  只挑今天过生日的。pref = solar/lunar/both 决定按公历还是农历。 */
-async function todayBirthdays() {
+async function todayBirthdays(mock) {
     let list;
     try {
         list = await httpGetJson(BIRTHDAY_API + '/api/birthdays');
@@ -204,7 +210,7 @@ async function todayBirthdays() {
     if (!Array.isArray(list)) {
         return [];
     }
-    const now = new Date();
+    const now = parseMockDate(mock) || new Date();
     const sm = now.getMonth() + 1;
     const sd = now.getDate();
     const lunar = lunarToday(now);
@@ -269,7 +275,8 @@ const server = http.createServer((req, res) => {
 
     // 生日：从 birthday 项目（2999）取，只返回今天过生日的
     if (urlPath === '/api/birthdays') {
-        todayBirthdays().then((data) => sendJson(res, 200, data));
+        const qs = new URLSearchParams(req.url.split('?')[1] || '');
+        todayBirthdays(qs.get('mock')).then((data) => sendJson(res, 200, data));
         return;
     }
 
