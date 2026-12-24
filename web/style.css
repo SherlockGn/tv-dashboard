@@ -1,12 +1,30 @@
-/* 电视屏幕通常是 1920x1080，用 vw/clamp 做等比缩放，10 米外也能看清。 */
+/* 电视仪表盘 —— 环境光版。
+ *
+ * 电视屏幕 1920x1080、WebView DPR 2（CSS 视口 960x540），用 vw 做等比缩放，
+ * 10 米外也能看清。
+ *
+ * 注意：电视上的 WebView 引擎很老（小米电视 Android 9 / Chrome 66），
+ * 不支持 clamp()、flex 的 gap 属性、inset 简写、min()、aspect-ratio。
+ * 所以这里只用老引擎也认的写法：px 打底 + vw 覆盖，间距用 margin。
+ */
+
+/* ---------- 底与面 ---------- */
 :root {
-    --bg: #0b1020;
-    --bg-2: #131a30;
-    --card: #18213b;
-    --text: #eef2ff;
-    --muted: #8e9ac0;
-    --accent: #4f8cff;
-    --accent-soft: rgba(79, 140, 255, 0.22);
+    --plane: #0b0d12;
+    --surface-1: #12151d;
+    /* 墨色：电视上灰字看不清，正文统一用白色 */
+    --ink-1: #f0efec;
+    --ink-2: #f0efec;
+    --ink-3: #f0efec;
+    /* 线 */
+    --hairline: rgba(255, 255, 255, 0.10);
+    /* 强调（序列蓝 400） */
+    --accent: #3987e5;
+    /* 状态（固定，不随主题变） */
+    --good: #0ca30c;
+    --warn: #fab219;
+    /* 数字专用字体栈：避开中文字体——那个字体的小数点是方的（8.1 会显示成 8■1） */
+    --font-num: "Roboto", "Droid Sans", "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
 }
 
 * {
@@ -21,197 +39,290 @@ body {
 }
 
 body {
-    background: radial-gradient(120% 100% at 50% 0%, var(--bg-2) 0%, var(--bg) 60%);
-    color: var(--text);
-    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+    background: var(--plane);
+    color: var(--ink-1);
+    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC",
+        "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
     overflow: hidden;
 }
 
 #app {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    padding: 3.2vh 4vw 2.4vh;
-    gap: 3vh;
-}
-
-/* ---------- 顶栏 ---------- */
-.topbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex: 0 0 auto;
-}
-
-.brand {
-    display: flex;
-    align-items: center;
-    gap: 1.2vw;
-}
-
-.logo {
-    width: 3.2vw;
-    height: 1.9vw;
-    min-width: 44px;
-    min-height: 26px;
-    border-radius: 0.5vw;
-    background: var(--accent);
-    box-shadow: 0 0 2.2vw var(--accent-soft);
     position: relative;
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
 }
 
-.logo::after {
-    content: "";
+/* ---------- 照片轮播（背景） ---------- */
+.photo {
     position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: -0.7vw;
-    width: 1.6vw;
-    height: 0.42vw;
-    background: var(--accent);
-    border-radius: 0 0 0.3vw 0.3vw;
-    opacity: 0.7;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--plane);
 }
 
-h1 {
-    font-size: clamp(28px, 2.6vw, 56px);
-    font-weight: 700;
-    letter-spacing: 0.02em;
+.photo-slide {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transform: scale(1.06);
+    transition: opacity 0.9s ease;
+    background-size: cover;
+    background-position: center;
 }
 
-.sub {
-    color: var(--muted);
-    font-size: clamp(14px, 1.15vw, 26px);
-    margin-top: 0.4vh;
+.photo-slide.on {
+    opacity: 1;
+    animation: kenburns 6s linear forwards;
+}
+
+@keyframes kenburns {
+    from {
+        transform: scale(1.06);
+    }
+
+    to {
+        transform: scale(1);
+    }
+}
+
+/* 暗蒙版：中心压暗保证主角数字清楚，四周留出照片 */
+.photo-scrim {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background:
+        radial-gradient(58% 52% at 50% 52%, rgba(11, 13, 18, 0.70) 0%, rgba(11, 13, 18, 0.28) 72%, rgba(11, 13, 18, 0) 100%),
+        linear-gradient(180deg, rgba(11, 13, 18, 0.68) 0%, rgba(11, 13, 18, 0.76) 55%, rgba(11, 13, 18, 0.94) 100%);
+}
+
+/* ---------- 环境光晕 ---------- */
+.glow {
+    position: absolute;
+    border-radius: 50%;
+}
+
+.g1 {
+    top: -34vw;
+    left: -10vw;
+    width: 74vw;
+    height: 74vw;
+    background: radial-gradient(closest-side, rgba(57, 135, 229, 0.34) 0%, rgba(57, 135, 229, 0) 100%);
+    animation: drift1 24s ease-in-out infinite alternate;
+}
+
+.g2 {
+    top: 6vw;
+    right: -24vw;
+    width: 64vw;
+    height: 64vw;
+    background: radial-gradient(closest-side, rgba(123, 63, 228, 0.26) 0%, rgba(123, 63, 228, 0) 100%);
+    animation: drift2 30s ease-in-out infinite alternate;
+}
+
+.g3 {
+    bottom: -36vw;
+    left: 20vw;
+    width: 70vw;
+    height: 70vw;
+    background: radial-gradient(closest-side, rgba(12, 163, 12, 0.16) 0%, rgba(12, 163, 12, 0) 100%);
+    animation: drift3 22s ease-in-out infinite alternate;
+}
+
+@keyframes drift1 {
+    from {
+        transform: translate3d(0, 0, 0);
+    }
+
+    to {
+        transform: translate3d(7vw, 3vw, 0);
+    }
+}
+
+@keyframes drift2 {
+    from {
+        transform: translate3d(0, 0, 0);
+    }
+
+    to {
+        transform: translate3d(-6vw, 5vw, 0);
+    }
+}
+
+@keyframes drift3 {
+    from {
+        transform: translate3d(0, 0, 0);
+    }
+
+    to {
+        transform: translate3d(-4vw, -4vw, 0);
+    }
+}
+
+/* ---------- 顶栏：城市 / 时钟 / 日期 ---------- */
+.head {
+    position: absolute;
+    top: 2.4vw;
+    left: 2.8vw;
+    right: 2.8vw;
+    display: flex;
+    align-items: baseline;
+}
+
+.city {
+    font-size: 11px;
+    font-size: 1.15vw;
+    letter-spacing: 0.42em;
+    color: var(--ink-3);
 }
 
 .clock {
-    text-align: right;
-}
-
-.time {
-    font-size: clamp(40px, 4.2vw, 96px);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    line-height: 1;
+    margin-left: auto;
+    font-family: var(--font-num);
+    font-size: 23px;
+    font-size: 2.4vw;
+    font-weight: 300;
+    color: var(--ink-1);
 }
 
 .date {
-    color: var(--muted);
-    font-size: clamp(14px, 1.2vw, 28px);
-    margin-top: 0.6vh;
+    margin-left: 1vw;
+    font-size: 11px;
+    font-size: 1.1vw;
+    color: var(--ink-3);
 }
 
-/* ---------- 卡片 ---------- */
-.grid {
-    flex: 1 1 auto;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 2vw;
-    align-content: center;
-}
-
-.card {
-    background: var(--card);
-    border-radius: 1vw;
-    padding: 2.4vh 1.8vw;
-    min-height: 26vh;
+/* ---------- 中心：图标 + 气温 + 天气 ---------- */
+.center {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 1.2vh;
-    border: 0.25vw solid transparent;
-    outline: none;
-    transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
-}
-
-.card:focus,
-.card:focus-visible {
-    border-color: var(--accent);
-    background: #1d2745;
-    transform: scale(1.05);
-    box-shadow: 0 0 0 0.35vw var(--accent-soft);
-}
-
-.card-title {
-    font-size: clamp(16px, 1.5vw, 34px);
-    font-weight: 600;
-    color: var(--muted);
-}
-
-.card-value {
-    font-size: clamp(26px, 3vw, 64px);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-}
-
-.card-hint {
-    color: var(--muted);
-    font-size: clamp(12px, 1vw, 22px);
-}
-
-/* ---------- 底部提示 ---------- */
-.hintbar {
-    flex: 0 0 auto;
-    display: flex;
-    gap: 2.4vw;
-    color: var(--muted);
-    font-size: clamp(12px, 1.05vw, 24px);
-}
-
-.hint b {
-    color: var(--text);
-    font-weight: 700;
-}
-
-/* ---------- 浮层 ---------- */
-.overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(4, 8, 20, 0.78);
-    display: flex;
     align-items: center;
-    justify-content: center;
-}
-
-/* [hidden] 必须能压过上面的 display:flex */
-.overlay[hidden] {
-    display: none;
-}
-
-.panel {
-    width: min(60vw, 900px);
-    background: var(--card);
-    border: 0.25vw solid var(--accent);
-    border-radius: 1.2vw;
-    padding: 3vh 2.4vw;
+    padding-bottom: 5vw;
     text-align: center;
 }
 
-.panel-title {
-    font-size: clamp(24px, 2.4vw, 52px);
-    margin-bottom: 1.6vh;
+.icon {
+    margin-bottom: 2.2vw;
+    height: 9.5vw;
 }
 
-.panel-body {
-    color: var(--muted);
-    font-size: clamp(15px, 1.3vw, 30px);
-    line-height: 1.6;
-    margin-bottom: 2.4vh;
+.icon svg {
+    width: 9.5vw;
+    height: 9.5vw;
 }
 
-.panel-close {
-    font: inherit;
-    font-size: clamp(14px, 1.2vw, 26px);
-    color: var(--text);
-    background: var(--accent);
-    border: none;
-    border-radius: 0.6vw;
-    padding: 1vh 2.4vw;
-    cursor: pointer;
-    outline: none;
+.hero {
+    font-family: var(--font-num);
+    font-size: 90px;
+    font-size: 11vw;
+    font-weight: 200;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: var(--ink-1);
 }
 
-.panel-close:focus {
-    box-shadow: 0 0 0 0.4vw var(--accent-soft);
+.hero sup {
+    font-size: 27px;
+    font-size: 2.8vw;
+    font-weight: 300;
+    vertical-align: super;
+    color: var(--ink-2);
+}
+
+/* 大字号下字体里的句点会变成方块，小数点自己用 CSS 画一个圆点 */
+.dp {
+    display: inline-block;
+    width: 0.10em;
+    height: 0.10em;
+    border-radius: 50%;
+    background: currentColor;
+    margin: 0 0.05em;
+    vertical-align: baseline;
+}
+
+.word {
+    margin-top: 0.9vw;
+    font-size: 17px;
+    font-size: 1.7vw;
+    font-weight: 300;
+    letter-spacing: 0.5em;
+    text-indent: 0.5em;
+    color: var(--ink-2);
+}
+
+/* ---------- 底部指标胶囊 ---------- */
+.pills {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 2.8vw;
+    text-align: center;
+}
+
+.pill {
+    display: inline-block;
+    margin: 0 0.45vw;
+    padding: 0.85vw 1.5vw;
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    font-size: 12px;
+    font-size: 1.2vw;
+    color: var(--ink-3);
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+
+.pill b {
+    margin-left: 0.45vw;
+    font-family: var(--font-num);
+    font-weight: 400;
+    color: var(--ink-1);
+}
+
+/* 状态点：颜色只落在标记上，文字保持墨色 */
+.dot {
+    display: inline-block;
+    width: 0.62vw;
+    height: 0.62vw;
+    margin-right: 0.45vw;
+    border-radius: 50%;
+    vertical-align: middle;
+    background: var(--ink-2);
+}
+
+.dot-good {
+    background: var(--good);
+}
+
+.dot-warn {
+    background: var(--warn);
+}
+
+/* 生日图标 */
+.bday-icon {
+    width: 1.5vw;
+    height: 1.5vw;
+    margin-right: 0.5vw;
+    vertical-align: middle;
+}
+
+.bday-icon path,
+.bday-icon circle {
+    stroke: var(--accent);
 }

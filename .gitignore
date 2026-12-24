@@ -12,6 +12,14 @@ captures/
 
 # Node
 node_modules/
+serve.log
+serve.err
+
+# 照片（自己的照片，不入库）
+photos/*.jpg
+photos/*.jpeg
+photos/*.png
+photos/*.webp
 
 # OS
 .DS_Store

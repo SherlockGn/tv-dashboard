@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>天气图标预览</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html,
+        body {
+            min-height: 100%;
+            background: #0b0d12;
+            color: #f0efec;
+            font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC",
+                "Microsoft YaHei", sans-serif;
+        }
+
+        .wrap {
+            padding: 3vw 4vw;
+        }
+
+        h1 {
+            font-size: 1.6vw;
+            font-weight: 400;
+            letter-spacing: 0.2em;
+            color: #898781;
+            margin-bottom: 2vw;
+        }
+
+        .grid {
+            display: flex;
+            flex-wrap: wrap;
+        }
+
+        .cell {
+            width: 22vw;
+            margin: 0 1.5vw 2vw 0;
+            padding: 2vw;
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            border-radius: 1vw;
+            background: rgba(255, 255, 255, 0.03);
+            text-align: center;
+        }
+
+        .cell svg {
+            width: 9.5vw;
+            height: 9.5vw;
+            display: block;
+            margin: 0 auto 1.2vw;
+        }
+
+        .name {
+            font-size: 1.4vw;
+            color: #f0efec;
+        }
+
+        .code {
+            margin-top: 0.5vw;
+            font-size: 1vw;
+            color: #898781;
+            letter-spacing: 0.05em;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="wrap">
+        <h1>天气图标 · 预览</h1>
+        <div class="grid">
+            <div class="cell">
+                <svg viewBox="0 0 64 64" fill="none">
+                    <circle cx="32" cy="32" r="11" stroke="#f0efec" stroke-width="2" opacity="0.85" />
+                    <path d="M32 12v-6M32 58v-6M12 32H6M58 32h-6M18 18l-4-4M50 50l-4-4M46 18l4-4M14 50l4-4"
+                        stroke="#fab219" stroke-width="2" stroke-linecap="round" opacity="0.75" />
+                </svg>
+                <div class="name">晴</div>
+                <div class="code">code 0 / 1</div>
+            </div>
+
+            <div class="cell">
+                <svg viewBox="0 0 64 64" fill="none">
+                    <path d="M18 44H46a8 8 0 0 0 2.5-15.5A13 13 0 0 0 24 25a10 10 0 0 0-6 19z"
+                        stroke="#dbe7ff" stroke-width="2" stroke-linejoin="round" opacity="0.85" />
+                </svg>
+                <div class="name">多云 / 阴 / 雾</div>
+                <div class="code">code 2 / 3 / 45 / 48</div>
+            </div>
+
+            <div class="cell">
+                <svg viewBox="0 0 64 64" fill="none">
+                    <path d="M18 44H46a8 8 0 0 0 2.5-15.5A13 13 0 0 0 24 25a10 10 0 0 0-6 19z"
+                        stroke="#dbe7ff" stroke-width="2" stroke-linejoin="round" opacity="0.85" />
+                    <path d="M26 46.5l-1.4 3.6M34 46.5l-1.4 3.6M42 46.5l-1.4 3.6" stroke="#9fd0ff" stroke-width="2.2"
+                        stroke-linecap="round" opacity="0.75" />
+                </svg>
+                <div class="name">雨</div>
+                <div class="code">code 51–67 / 80–82 / 95–99</div>
+            </div>
+
+            <div class="cell">
+                <svg viewBox="0 0 64 64" fill="none">
+                    <path d="M18 44H46a8 8 0 0 0 2.5-15.5A13 13 0 0 0 24 25a10 10 0 0 0-6 19z"
+                        stroke="#dbe7ff" stroke-width="2" stroke-linejoin="round" opacity="0.85" />
+                    <path d="M25 47v4M23 49h4M39 47v4M37 49h4" stroke="#cfeaff" stroke-width="1.8" stroke-linecap="round"
+                        opacity="0.75" />
+                </svg>
+                <div class="name">雪</div>
+                <div class="code">code 71–77 / 85–86</div>
+            </div>
+        </div>
+    </div>
+</body>
+
+</html>

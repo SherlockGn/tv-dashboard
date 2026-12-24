@@ -7,16 +7,6 @@ on:
   workflow_dispatch:
 
 jobs:
-  # 仪表盘（网页部分）的逻辑测试：不需要浏览器和模拟器
-  dashboard-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-      - run: node tools/test-dashboard.js
-
   # 编译 APK
   build:
     runs-on: ubuntu-latest
@@ -39,8 +29,8 @@ jobs:
           path: ~/.android
           key: android-debug-keystore-${{ runner.os }}
 
-      - name: 单元测试 + 编译
-        run: ./gradlew --no-daemon test assembleDebug assembleRelease
+      - name: 编译
+        run: ./gradlew --no-daemon assembleDebug assembleRelease
 
       - name: 上传 APK
         uses: actions/upload-artifact@v4

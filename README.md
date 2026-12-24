@@ -13,7 +13,7 @@ app/                     ← 只有 APK 壳，不含仪表盘内容
 └── src/main/
     ├── java/.../
     │   ├── MainActivity.kt   全屏 WebView + 遥控器按键转发 + 错误页
-    │   └── RemoteKey.kt      按键映射（纯 Kotlin，可单测）
+    │   └── RemoteKey.kt      按键映射（纯 Kotlin，不依赖 android.jar）
     └── res/
         ├── values/config.xml ← dashboard_url：服务器地址，改这里要重编 APK
         └── ...               图标、TV 启动横幅
@@ -21,24 +21,35 @@ web/                     ← 仪表盘本体（唯一一份）
 ├── dash.html
 ├── style.css
 └── app.js
+photos/                  ← 轮播照片（jpg/png/webp，按文件名排序播放）
 tools/
 ├── serve.js           本地仪表盘服务器（零依赖）
+├── weather.js         天气/空气质量抓取 + 缓存（零依赖）
+├── lunar.js           农历换算（来自 birthday 项目，算农历生日用）
 ├── gen-icons.js       生成图标/横幅的 PNG（零依赖）
-├── test-dashboard.js  仪表盘逻辑测试（零依赖，Node + DOM stub）
 └── ci-watch.js        监控 GitHub Actions 运行
 .github/workflows/
-├── ci.yml             测试 + 编译 + 上传 artifact
+├── ci.yml             编译 + 上传 artifact
 └── release.yml        推 tag 即发布 release，并清理旧 release
 ```
+
+## 界面
+
+环境光版：整屏照片做背景 + 柔和光晕，中间是天气图标和当前气温（一屏只留一个主角），
+底部一排胶囊显示湿度 / 风 / 空气 / PM2.5 / 生日，右上角时钟。这块屏不接收焦点，
+没有卡片切换。
 
 ## 开发流程
 
 **1. 起服务器**
 
 ```bash
-node tools/serve.js          # 默认 0.0.0.0:8000
-node tools/serve.js 9000     # 换端口
+node --use-system-ca tools/serve.js     # 默认 0.0.0.0:8000
+node --use-system-ca tools/serve.js 9000  # 换端口
 ```
+
+`--use-system-ca` 是必须的：本机装了 MITM 代理，不加这个参数 Node 不认代理的证书，
+天气接口会连不上外网。
 
 输出里的局域网地址就是电视要访问的地址。
 
@@ -47,13 +58,59 @@ node tools/serve.js 9000     # 换端口
 改 `web/` 里的 `dash.html` / `style.css` / `app.js`，浏览器直接开
 <http://laptop.local-ip.sh:8000/dash.html> 预览，电视上按【菜单键】重载。
 
-**3. 跑测试**
+## 天气 / 空气质量
 
-```bash
-node tools/test-dashboard.js   # 仪表盘逻辑（10 个用例）
+天气数据由**服务器**去抓，电视只管取：
+
+```
+GET /api/weather
+→ {"city":"江宁区","temperature":8.5,"humidity":79,"wind":7.7,
+   "weather":"阴","aqi":212,"aqiText":"重度污染","aqiLevel":"heavy","pm25":76.6}
 ```
 
-Kotlin 单测由 CI 跑（本机没 JDK）。
+数据源（都不用 key）：
+
+- 位置：固定在 `tools/weather.js` 的 `defaultLoc()`里：江宁区（31.95, 118.84）
+- 天气：`api.open-meteo.com/v1/forecast`
+- 空气：`air-quality-api.open-meteo.com/v1/air-quality`
+
+天气缓存 5 分钟，网页每 10 分钟取一次（数据最老 10 分钟）。位置写死在 `tools/weather.js`
+的 `defaultLoc()`，要换地方改那里的城市名和经纬度即可。
+
+## 照片轮播
+
+把照片丢进 `photos/` 就行，服务器会列表并按文件名排序播放：
+
+```
+GET /api/photos
+→ [{"name":"p1015.jpg","url":"/photos/p1015.jpg"}]
+```
+
+图片本身走 `GET /photos/<文件名>`。目录为空就只显示光晕，不显示照片层。
+
+## 生日
+
+生日数据来自 `C:\Users\Neko Gong\Documents\birthday` 那个项目（默认跑在 **2999 端口**），
+TVDash 服务器去它那里取，电视只访问 TVDash 的 8000 端口。
+
+- `GET http://127.0.0.1:2999/api/birthdays` 返回全部生日：
+  `[{ "name": "宫天何", "solarMonth": 8, "solarDay": 12, "lunarMonth": 7, "lunarDay": 14, "isLeapMonth": false, "pref": "solar" }, ...]`
+- `pref`：`solar` 按公历、`lunar` 按农历、`both` 两个都算
+- TVDash 的 `tools/serve.js` 拿到后挑出**今天**过生日的人（农历用 `tools/lunar.js` 换算），
+  再以 `GET /api/birthdays` → `[{ "name": "宫天何" }]` 给网页
+- 当天没人过生日（或 2999 连不上）就返回 `[]`，网页上整个生日胶囊隐藏
+
+2999 地址可以用环境变量覆盖：`BIRTHDAY_API=http://127.0.0.1:2999 node --use-system-ca tools/serve.js`。
+
+## 电视上的 WebView 很老
+
+小米电视（Android 9）的 WebView 是 Chrome 66，**不支持** `clamp()`、flex 的 `gap`、
+`inset` 简写、`min()`、`:focus-visible`。写样式时要用老写法：
+
+- 字号：`font-size: 50px; font-size: 2.6vw;`（px 打底，vw 覆盖）
+- 间距：用 `margin` 而不是 flex 的 `gap`
+- 选择器列表里不能混老浏览器不认识的伪类（`.card:focus, .card:focus-visible{}`
+  会让整条规则在老引擎上失效）
 
 ## 服务器地址
 
@@ -99,12 +156,11 @@ adb install -r app-release.apk
 
 | 键 | 作用 |
 |---|---|
-| ← → | 切换卡片 |
-| OK / Enter | 打开卡片详情 |
-| 返回 | 关闭详情（没详情时退出 app） |
+| 返回 | 退出 app |
 | 菜单 | 重新连接服务器加载仪表盘 |
 
-网页和 APK 用的是同一套逻辑：APK 里由 `MainActivity` 把按键转成 `window.tvKey(name)`，
+这版界面不接收焦点，所以方向键和 OK 键没有用途。网页和 APK 用的是同一套接口：
+APK 里由 `MainActivity` 把按键转成 `window.tvKey(name)` / `window.tvBack()`，
 浏览器里由 `app.js` 自己监听键盘。
 
 ## 技术选型

@@ -10,53 +10,33 @@
 
 <body>
     <div id="app">
-        <header class="topbar">
-            <div class="brand">
-                <span class="logo"></span>
-                <div class="brand-text">
-                    <h1>TV Dashboard</h1>
-                    <p class="sub">Hello World · 智能电视仪表盘</p>
-                </div>
-            </div>
-            <div class="clock">
-                <div id="time" class="time">--:--</div>
-                <div id="date" class="date">加载中…</div>
-            </div>
+        <!-- 照片轮播当背景（照片来自服务器 /photos 目录） -->
+        <div class="bg photo" id="bg">
+            <div class="photo-scrim"></div>
+        </div>
+        <div class="glow g1"></div>
+        <div class="glow g2"></div>
+        <div class="glow g3"></div>
+
+        <header class="head">
+            <span class="city" id="city">--</span>
+            <span class="clock" id="time">--:--</span>
+            <span class="date" id="date">--</span>
         </header>
 
-        <main class="grid">
-            <section class="card" tabindex="0" data-title="时间" data-detail="时钟每秒刷新一次，数据来自设备本地时间。">
-                <h2 class="card-title">时间</h2>
-                <p class="card-value" id="card-time">--:--:--</p>
-                <p class="card-hint">设备本地时间</p>
-            </section>
-
-            <section class="card" tabindex="0" data-title="网络" data-detail="占位数据：接入 TV 端网络状态接口后替换这里。">
-                <h2 class="card-title">网络</h2>
-                <p class="card-value">占位</p>
-                <p class="card-hint">接入网络状态后替换</p>
-            </section>
-
-            <section class="card" tabindex="0" data-title="系统" data-detail="占位数据：接入系统信息（型号/内存/存储）后替换这里。">
-                <h2 class="card-title">系统</h2>
-                <p class="card-value">占位</p>
-                <p class="card-hint">接入系统信息后替换</p>
-            </section>
+        <main class="center">
+            <div class="icon" id="icon"></div>
+            <div class="hero"><span id="temp">--</span><sup>°C</sup></div>
+            <div class="word" id="weather">--</div>
         </main>
 
-        <footer class="hintbar">
-            <span class="hint"><b>← →</b> 切换卡片</span>
-            <span class="hint"><b>OK</b> 打开</span>
-            <span class="hint"><b>返回</b> 关闭</span>
+        <footer class="pills">
+            <span class="pill">湿度<b id="p-humidity">--</b></span>
+            <span class="pill">风<b id="p-wind">--</b>km/h</span>
+            <span class="pill">空气<b id="p-aqi">--</b></span>
+            <span class="pill">PM2.5<b id="p-pm25">--</b></span>
+            <span class="pill bday" id="p-bday"></span>
         </footer>
-
-        <div id="overlay" class="overlay" hidden>
-            <div class="panel">
-                <h2 id="overlay-title" class="panel-title"></h2>
-                <p id="overlay-body" class="panel-body"></p>
-                <button id="overlay-close" class="panel-close" type="button">关闭</button>
-            </div>
-        </div>
     </div>
 
     <script src="app.js"></script>

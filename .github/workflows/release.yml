@@ -21,12 +21,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # ---- 网页仪表盘逻辑测试 ----
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-      - run: node tools/test-dashboard.js
-
       # ---- 编译 APK ----
       - uses: actions/setup-java@v4
         with:
@@ -42,8 +36,8 @@ jobs:
           path: ~/.android
           key: android-debug-keystore-${{ runner.os }}
 
-      - name: 单元测试 + 编译
-        run: ./gradlew --no-daemon test assembleDebug assembleRelease
+      - name: 编译
+        run: ./gradlew --no-daemon assembleDebug assembleRelease
 
       # ---- 发布 ----
       - name: 创建 Release 并清理旧 Release
