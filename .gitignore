@@ -28,3 +28,6 @@ photos/*.webp
 # OS
 .DS_Store
 Thumbs.db
+
+# 本地纪念日（私人数据，不入库）
+anniversaries.json

@@ -97,11 +97,23 @@ GET /api/photos
 TVDash 服务器去它那里取，电视只访问 TVDash 的 8000 端口。
 
 - `GET http://127.0.0.1:2999/api/birthdays` 返回全部生日：
-  `[{ "name": "宫天何", "solarMonth": 8, "solarDay": 12, "lunarMonth": 7, "lunarDay": 14, "isLeapMonth": false, "pref": "solar" }, ...]`
+  `[{ "name": "某人", "solarMonth": 1, "solarDay": 1, "lunarMonth": 1, "lunarDay": 1, "isLeapMonth": false, "pref": "solar" }, ...]`
 - `pref`：`solar` 按公历、`lunar` 按农历、`both` 两个都算
 - TVDash 的 `tools/serve.js` 拿到后挑出**今天**过生日的人（农历用 `tools/lunar.js` 换算），
-  再以 `GET /api/birthdays` → `[{ "name": "宫天何" }]` 给网页
-- 当天没人过生日（或 2999 连不上）就返回 `[]`，网页上整个生日胶囊隐藏
+  再并上本地纪念日，以 `GET /api/birthdays` → `[{ "name": "某人", "kind": "birthday" }]` 给网页
+  （纪念日是 `{ "name": "纪念日名称", "kind": "anniversary" }`，显示时不带「的生日」）
+- 当天没人过生日（或 2999 连不上）就返回 `[]`，网页上整个胶囊隐藏
+
+本地纪念日存在仓库根目录的 `anniversaries.json`（每次请求现读，改完不用重启）。
+**这个文件被 `.gitignore` 忽略，不会入库**，把自己的纪念日写在这里就行：
+
+```json
+[
+  { "month": 1, "day": 1, "name": "示例纪念日" }
+]
+```
+
+预览某一天：`dash.html?mock=2026-01-01`（配合 `?mock=` 参数，日期和生日/纪念日胶囊都会按那天算）。
 
 2999 地址可以用环境变量覆盖：`BIRTHDAY_API=http://127.0.0.1:2999 node --use-system-ca tools/serve.js`。
 

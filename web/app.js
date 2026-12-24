@@ -237,7 +237,11 @@
         }
         var names = [];
         for (var i = 0; i < list.length; i++) {
-            names.push(list[i].name + '的生日');
+            if (list[i].kind === 'anniversary') {
+                names.push(list[i].name);
+            } else {
+                names.push(list[i].name + '的生日');
+            }
         }
         el.innerHTML =
             '<svg class="bday-icon" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" ' +

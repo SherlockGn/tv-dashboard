@@ -18,6 +18,7 @@ const weather = require('./weather');
 const ROOT = path.join(__dirname, '..', 'web');
 const PHOTOS = path.join(__dirname, '..', 'photos');
 const VIDEOS = path.join(__dirname, '..', 'videos');
+const ANNIVERSARIES = path.join(__dirname, '..', 'anniversaries.json');
 const PORT = Number(process.argv[2]) || 8000;
 const BIRTHDAY_API = process.env.BIRTHDAY_API || 'http://127.0.0.1:2999';
 
@@ -197,34 +198,53 @@ function parseMockDate(s) {
     return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0) : null;
 }
 
-/** 从 birthday 项目（BIRTHDAY_API，默认 127.0.0.1:2999）取全部生日，
- *  只挑今天过生日的。pref = solar/lunar/both 决定按公历还是农历。 */
-async function todayBirthdays(mock) {
+/** 本地纪念日（anniversaries.json，不入库）：[{ "month": 1, "day": 1, "name": "纪念日" }]，
+ *  取今天命中的。每次现读，改完 json 不用重启。 */
+function todayAnniversaries(now) {
     let list;
     try {
-        list = await httpGetJson(BIRTHDAY_API + '/api/birthdays');
+        list = JSON.parse(fs.readFileSync(ANNIVERSARIES, 'utf8'));
     } catch (err) {
-        console.error('生日数据获取失败：' + (err && err.message ? err.message : err));
         return [];
     }
     if (!Array.isArray(list)) {
         return [];
     }
+    const m = now.getMonth() + 1;
+    const d = now.getDate();
+    return list
+        .filter((a) => a && Number(a.month) === m && Number(a.day) === d)
+        .map((a) => ({ name: a.name, kind: 'anniversary' }));
+}
+
+/** 从 birthday 项目（BIRTHDAY_API，默认 127.0.0.1:2999）取全部生日，
+ *  只挑今天过生日的；再并上本地纪念日。pref = solar/lunar/both 决定按公历还是农历。 */
+async function todayBirthdays(mock) {
     const now = parseMockDate(mock) || new Date();
+    const out = todayAnniversaries(now);
+    let list;
+    try {
+        list = await httpGetJson(BIRTHDAY_API + '/api/birthdays');
+    } catch (err) {
+        console.error('生日数据获取失败：' + (err && err.message ? err.message : err));
+        return out;
+    }
+    if (!Array.isArray(list)) {
+        return out;
+    }
     const sm = now.getMonth() + 1;
     const sd = now.getDate();
     const lunar = lunarToday(now);
-    const out = [];
     list.forEach((item) => {
         const pref = item.pref || 'both';
         if ((pref === 'solar' || pref === 'both') && item.solarMonth === sm && item.solarDay === sd) {
-            out.push({ name: item.name });
+            out.push({ name: item.name, kind: 'birthday' });
             return;
         }
         if ((pref === 'lunar' || pref === 'both') && lunar &&
             item.lunarMonth === lunar.lunarMonth && item.lunarDay === lunar.lunarDay &&
             !!item.isLeapMonth === lunar.isLeapMonth) {
-            out.push({ name: item.name });
+            out.push({ name: item.name, kind: 'birthday' });
         }
     });
     return out;
