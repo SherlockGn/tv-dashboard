@@ -45,15 +45,13 @@
 <script>
 /* 照片浏览 app：按文件夹一层层进去看图。
  *
- * 数据源写死在前端常量里（改这里就换源）：
+ * 数据源由服务端决定（tools/photos.js 里的 ACTIVE），前端不传 src：
  *   'smf'   = 分享机器上的 G:/喵喵相册（经 share-my-file 的 HTTP 接口）
  *   'local' = 本仓库的 photos/ 目录
- * 服务器只认这两个根，路径越界会被挡掉。
+ * 源的名字也由服务端在 /api/pb/list 的 label 里给。
  *
  * 目录只列一层：进文件夹看它里面的图片，不做递归汇总。
  */
-const SOURCE = 'smf';            // 'smf' | 'local'
-const SRC_LABEL = { smf: '喵喵相册', local: 'photos' };
 const COLS = 6;                  // 一行几格
 
 export default {
@@ -61,6 +59,7 @@ export default {
     data() {
         return {
             path: '',             // 相对源根的路径，'' = 根目录
+            label: '',            // 源的名字（服务端给的）
             dirs: [],
             files: [],
             sel: 0,
@@ -84,7 +83,7 @@ export default {
             return this.files[this.viewIdx] || { name: '' };
         },
         pathText() {
-            const label = SRC_LABEL[SOURCE] || SOURCE;
+            const label = this.label || '照片';
             return this.path ? label + ' / ' + this.path.split('/').join(' / ') : label;
         },
         fullUrl() {
@@ -100,10 +99,10 @@ export default {
             if (!f) {
                 return '';
             }
-            return '/api/pb/full?src=' + SOURCE + '&dir=' + encodeURIComponent(this.path) +
+            return '/api/pb/full?dir=' + encodeURIComponent(this.path) +
                 '&file=' + encodeURIComponent(f.name);
         },
-        /* 提前把下一张的大图拉下来（服务端有缓存，翻页就秒开） */
+        /* 提前把下一张的大图拉下来（翻页就秒开） */
         prefetch(idx) {
             const url = this.fullUrlFor(idx);
             if (!url || typeof fetch !== 'function') {
@@ -112,7 +111,7 @@ export default {
             fetch(url).catch(() => { /* 拉不到就算了 */ });
         },
         thumbUrl(it) {
-            return '/api/pb/thumb?src=' + SOURCE + '&dir=' + encodeURIComponent(this.path) +
+            return '/api/pb/thumb?dir=' + encodeURIComponent(this.path) +
                 '&file=' + encodeURIComponent(it.name);
         },
         /* 虚拟滚动：只给看得见的格子挂缩略图 */
@@ -141,10 +140,13 @@ export default {
         },
         loadDir(dir) {
             this.loading = true;
-            fetch('/api/pb/list?src=' + SOURCE + '&dir=' + encodeURIComponent(dir))
+            fetch('/api/pb/list?dir=' + encodeURIComponent(dir))
                 .then((r) => r.json())
                 .then((d) => {
                     this.path = dir;
+                    if (d && d.label) {
+                        this.label = d.label;
+                    }
                     this.dirs = (d && d.dirs) || [];
                     this.files = (d && d.files) || [];
                     this.sel = 0;

@@ -119,11 +119,12 @@ GET /api/photos
 
 仪表盘里的「照片」app：把相册按文件夹一层层翻进去看图。
 
-- 数据源写死在前端常量 `web-src/src/apps/PhotosApp.vue` 的 `SOURCE`：
-  - `'local'` = 本仓库的 `photos/`
+- 数据源在**服务端**定（`tools/photos.js` 顶部的 `ACTIVE`），前端不传 `src`：
   - `'smf'` = 分享机器上的 `G:/喵喵相册`（本机没挂 G 盘，经 share-my-file 的 HTTP 接口转发）
+  - `'local'` = 本仓库的 `photos/`
 
-  改 `SOURCE` 就换源，改完 `npm run build`。
+  换源改 `ACTIVE` 一行，换相册改 `SMF_ROOT`，**改完重启服务器即可，不用重编前端**。
+  源的名字（`喵喵相册` / `photos`）也由服务端在 `/api/pb/list` 的 `label` 里给。
 - **一层一层**：只列当前目录下的子文件夹和图片，不递归汇总；OK 进文件夹，返回退一层。
 - 只认图片后缀 jpg/jpeg/png/webp/gif/bmp，视频和 `.lnk` 一律忽略。
 - 缩略图按需加载（只给看得见的格子挂图）；OK 打开大图，左右翻页。
@@ -131,11 +132,13 @@ GET /api/photos
 后端在 `tools/photos.js`：
 
 ```
-GET /api/pb/list?src=smf&dir=百日                      列一层
-   → { "dir": "百日", "dirs": [...], "files": [{"name","size"}] }
-GET /api/pb/thumb?src=smf&dir=百日&file=xxx.jpg        缩略图（长边 320）
-GET /api/pb/full?src=smf&dir=百日&file=xxx.jpg         大图（原图，不压缩）
+GET /api/pb/list?dir=百日                      列一层
+   → { "label": "喵喵相册", "dir": "百日", "dirs": [...], "files": [{"name","size"}] }
+GET /api/pb/thumb?dir=百日&file=xxx.jpg         缩略图（长边 320）
+GET /api/pb/full?dir=百日&file=xxx.jpg          大图（原图，不压缩）
 ```
+
+- 请求里不带 `src`：用哪个源由服务端 `tools/photos.js` 的 `ACTIVE` 决定。
 
 - 路径只允许在源根目录下面（不许 `..`、不许绝对路径），文件名不许带分隔符，越界一律挡掉。
 - **这层是纯转发**：不缓存、不压缩、不往磁盘写——不复制私人照片进仓库，也不起 ffmpeg。

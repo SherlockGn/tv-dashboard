@@ -5,10 +5,10 @@
  *   local  本仓库的 photos/ 目录（直接读本地文件）
  *   smf    share-my-file 上的 G:/喵喵相册（本机没挂 G 盘，只能走 HTTP 代理）
  *
- * 接口（都带 ?src=local|smf）：
- *   GET /api/pb/list?src=&dir=              列一层：{ dirs:[{name}], files:[{name,size}] }
- *   GET /api/pb/thumb?src=&dir=&file=       缩略图（smf 转发 /api/thumb，缩略图由 smf 生成和缓存）
- *   GET /api/pb/full?src=&dir=&file=        大图（原图，不压缩）
+ * 接口（不带 src，用哪个源由服务端的 ACTIVE 决定）：
+ *   GET /api/pb/list?dir=                   列一层：{ label, dirs:[{name}], files:[{name,size}] }
+ *   GET /api/pb/thumb?dir=&file=            缩略图（smf 转发 /api/thumb，缩略图由 smf 生成和缓存）
+ *   GET /api/pb/full?dir=&file=             大图（原图，不压缩）
  *
  * 只处理图片后缀（jpg/jpeg/png/webp/gif/bmp）；视频和 .lnk 一律忽略。
  * 路径只允许在根目录下面（不许 ..、不许绝对路径），文件名不许带分隔符。
@@ -22,12 +22,16 @@ const SMF_BASE = process.env.SMF_BASE || 'http://share-my-file.com:9007';
 const LOCAL_ROOT = path.join(__dirname, '..', 'photos');
 const SMF_ROOT = 'G:/喵喵相册';
 
+/* 用哪个源写死在这里（服务端决定，前端不传 src）：
+   换源改 ACTIVE 一行，换相册改 SMF_ROOT。 */
+const ACTIVE = 'smf';
+
 const IMG_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'];
 const THUMB_SIZE = 320;        // 缩略图长边（smf 的 /api/thumb 上限 512）
 
 const SOURCES = {
-    local: { kind: 'local', root: LOCAL_ROOT },
-    smf: { kind: 'smf', root: SMF_ROOT }
+    local: { kind: 'local', root: LOCAL_ROOT, label: 'photos' },
+    smf: { kind: 'smf', root: SMF_ROOT, label: '喵喵相册' }
 };
 
 /* ---------- 路径校验 ---------- */
@@ -321,7 +325,7 @@ function sendRemoteRange(req, res, url, type) {
  * 入口：action = list | thumb | full
  */
 async function handle(req, res, action, query) {
-    const src = query.get('src') || 'local';
+    const src = ACTIVE;                    // 源在服务端定，请求里不再带 src
     if (!SOURCES[src]) {
         res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('bad src');
@@ -343,7 +347,12 @@ async function handle(req, res, action, query) {
             res.end(JSON.stringify({ error: 'list failed' }));
             return;
         }
-        const body = Buffer.from(JSON.stringify({ dir: rel, dirs: data.dirs, files: data.files }), 'utf8');
+        const body = Buffer.from(JSON.stringify({
+            label: SOURCES[src].label,
+            dir: rel,
+            dirs: data.dirs,
+            files: data.files
+        }), 'utf8');
         res.writeHead(200, {
             'Content-Type': 'application/json; charset=utf-8',
             'Content-Length': body.length,
