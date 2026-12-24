@@ -134,7 +134,7 @@
 
         var range = '--';
         if (d.tempMax !== null && d.tempMax !== undefined && d.tempMin !== null && d.tempMin !== undefined) {
-            range = num(d.tempMax, 1) + ' - ' + num(d.tempMin, 1) + '°C';
+            range = num(d.tempMin, 1) + ' - ' + num(d.tempMax, 1) + '°C';
         }
         setText('trange', range);
 
