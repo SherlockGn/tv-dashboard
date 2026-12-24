@@ -8,7 +8,7 @@
  * 接口（都带 ?src=local|smf）：
  *   GET /api/pb/list?src=&dir=              列一层：{ dirs:[{name}], files:[{name,size}] }
  *   GET /api/pb/thumb?src=&dir=&file=       缩略图（本地 ffmpeg 压，smf 转发 /api/thumb）
- *   GET /api/pb/full?src=&dir=&file=        大图（本地原图，smf 用 ffmpeg 压到长边 1600）
+ *   GET /api/pb/full?src=&dir=&file=        大图（原图，不压缩）
  *
  * 只处理图片后缀（jpg/jpeg/png/webp/gif/bmp）；视频和 .lnk 一律忽略。
  * 路径只允许在根目录下面（不许 ..、不许绝对路径），文件名不许带分隔符。
@@ -25,7 +25,6 @@ const SMF_ROOT = 'G:/喵喵相册';
 
 const IMG_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'];
 const THUMB_SIZE = 320;        // 缩略图长边（smf 的 /api/thumb 上限 512）
-const FULL_LONG = 1600;       // 大图长边上限
 const CACHE_MAX = 64 * 1024 * 1024;
 
 const SOURCES = {
@@ -305,16 +304,11 @@ async function getFull(src, rel, name) {
         const st = fs.statSync(file);
         return { file: file, size: st.size, type: mimeOf(name) };
     }
-    const key = 'full|' + rel + '|' + name;
-    const hit = cacheGet(key);
-    if (hit) {
-        return hit;
-    }
-    const url = SMF_BASE + '/api/content/' + smfEncode(smfAbs(rel, name));
-    const buf = await resizeToJpeg(url, FULL_LONG);
-    const value = { buf: buf, type: 'image/jpeg' };
-    cachePut(key, value);
-    return value;
+    /* smf：直接把原图转发给电视，不压缩、不落盘 */
+    return {
+        url: SMF_BASE + '/api/content/' + smfEncode(smfAbs(rel, name)),
+        type: mimeOf(name)
+    };
 }
 
 function mimeOf(name) {
@@ -375,6 +369,47 @@ function sendFileRange(req, res, file, type) {
     }
     res.writeHead(200, Object.assign({}, base, { 'Content-Length': st.size }));
     fs.createReadStream(file).pipe(res);
+}
+
+/**
+ * 远端（share-my-file）的原图直接转发给电视：透传 Range，不压缩也不落盘。
+ */
+function sendRemoteRange(req, res, url, type) {
+    const headers = {};
+    if (req.headers.range) {
+        headers.Range = req.headers.range;
+    }
+    const r = http.get(url, { headers: headers }, (up) => {
+        if (up.statusCode !== 200 && up.statusCode !== 206) {
+            up.resume();
+            res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end('502');
+            return;
+        }
+        const out = {
+            'Content-Type': type,
+            'Accept-Ranges': 'bytes',
+            'Cache-Control': 'private, max-age=86400'
+        };
+        if (up.headers['content-length']) {
+            out['Content-Length'] = up.headers['content-length'];
+        }
+        if (up.headers['content-range']) {
+            out['Content-Range'] = up.headers['content-range'];
+        }
+        res.writeHead(up.statusCode, out);
+        up.pipe(res);
+    });
+    r.on('error', (err) => {
+        console.error('取图失败：' + (err && err.message ? err.message : err));
+        if (!res.headersSent) {
+            res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end('502');
+        } else {
+            res.destroy();
+        }
+    });
+    r.setTimeout(30000, () => { r.destroy(new Error('请求超时：' + url)); });
 }
 
 /**
@@ -440,6 +475,8 @@ async function handle(req, res, action, query) {
             }
             if (v.file) {
                 sendFileRange(req, res, v.file, v.type);
+            } else if (v.url) {
+                sendRemoteRange(req, res, v.url, v.type);
             } else {
                 sendBuf(res, v.buf, v.type, true);
             }

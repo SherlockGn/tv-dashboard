@@ -134,14 +134,15 @@ GET /api/photos
 GET /api/pb/list?src=smf&dir=百日                      列一层
    → { "dir": "百日", "dirs": [...], "files": [{"name","size"}] }
 GET /api/pb/thumb?src=smf&dir=百日&file=xxx.jpg        缩略图（长边 320）
-GET /api/pb/full?src=smf&dir=百日&file=xxx.jpg         大图（长边 1600）
+GET /api/pb/full?src=smf&dir=百日&file=xxx.jpg         大图（原图，不压缩）
 ```
 
 - 路径只允许在源根目录下面（不许 `..`、不许绝对路径），文件名不许带分隔符，越界一律挡掉。
-- 缩略图/大图只存在服务器内存里（LRU 64MB），**不往磁盘写**——不复制私人照片进仓库。
-- smf 的大图用 ffmpeg 压（能直接读 HTTP 输入），ffmpeg 路径可用环境变量 `FFMPEG` 覆盖，
-  默认还会去 `C:/Users/Neko Gong/Documents/ffmpeg-*/bin/ffmpeg.exe` 找。
-- 缩略图由 share-my-file 自己生成并缓存（`/api/thumb/{路径}?size=N`）。
+- **大图就是原图**：smf 那边用 `/api/content/{路径}` 直接转发给电视（透传 Range），
+  不压缩、不落盘；本地源直接读文件。只有缩略图会压（本地源用 ffmpeg 压到 320，
+  smf 源由 share-my-file 自己生成并缓存）。
+- 缩略图只存在服务器内存里（LRU 64MB），**不往磁盘写**——不复制私人照片进仓库。
+- 缩略图由 share-my-file 自己生成并缓存（`/api/thumb/{路径}?size=N`，最长边 512）。
   想先把整个相册预热一遍：`node tools/mkthumbs.js`（默认 `G:/喵喵相册`，只发 GET，不改任何文件；
   442 张约 3 分钟，预热后单张 ~0.09s，`/api/cache` 会涨三四十 MB）。
 
