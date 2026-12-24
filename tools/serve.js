@@ -14,6 +14,7 @@ const path = require('path');
 const os = require('os');
 const vm = require('vm');
 const weather = require('./weather');
+const photos = require('./photos');
 
 const ROOT = path.join(__dirname, '..', 'dist'); // Vue 构建产物（web-src/ → npm run build）
 const PHOTOS = path.join(__dirname, '..', 'photos');
@@ -334,6 +335,14 @@ const server = http.createServer((req, res) => {
     // 照片列表（轮播用）
     if (urlPath === '/api/photos') {
         sendJson(res, 200, listPhotos());
+        return;
+    }
+
+    // 照片浏览：/api/pb/list|thumb|full
+    if (urlPath.indexOf('/api/pb/') === 0) {
+        const action = urlPath.slice('/api/pb/'.length);
+        const qs = new URLSearchParams(req.url.split('?')[1] || '');
+        photos.handle(req, res, action, qs);
         return;
     }
 
