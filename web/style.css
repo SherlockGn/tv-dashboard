@@ -265,6 +265,16 @@ body {
     color: var(--ink-2);
 }
 
+/* 最高 / 最低气温，在天气词下面一行 */
+.range {
+    margin-top: 0.8vw;
+    font-family: var(--font-num);
+    font-size: 11px;
+    font-size: 1.1vw;
+    color: var(--ink-2);
+    letter-spacing: 0.08em;
+}
+
 /* ---------- 底部指标胶囊 ---------- */
 .pills {
     position: absolute;

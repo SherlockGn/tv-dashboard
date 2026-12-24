@@ -132,6 +132,12 @@
         renderTemp(d.temperature);
         setText('weather', d.weather || '--');
 
+        var range = '--';
+        if (d.tempMax !== null && d.tempMax !== undefined && d.tempMin !== null && d.tempMin !== undefined) {
+            range = '最高 ' + num(d.tempMax, 1) + '° · 最低 ' + num(d.tempMin, 1) + '°';
+        }
+        setText('trange', range);
+
         var icon = document.getElementById('icon');
         if (icon) {
             icon.innerHTML = iconFor(d.code);

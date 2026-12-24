@@ -91,18 +91,24 @@ async function fetchWeather() {
     const loc = defaultLoc();
     const q = 'latitude=' + loc.lat + '&longitude=' + loc.lon + '&timezone=auto';
     const [w, a] = await Promise.all([
-        getJson(WEATHER_URL + '?' + q + '&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m'),
+        getJson(WEATHER_URL + '?' + q + '&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m' +
+            '&daily=temperature_2m_max,temperature_2m_min&forecast_days=1'),
         getJson(AIR_URL + '?' + q + '&current=pm2_5,european_aqi,us_aqi')
     ]);
 
     const cur = (w && w.current) || {};
     const air = (a && a.current) || {};
+    const daily = (w && w.daily) || {};
+    const tmax = daily.temperature_2m_max && daily.temperature_2m_max[0];
+    const tmin = daily.temperature_2m_min && daily.temperature_2m_min[0];
     const aqi = air.us_aqi !== undefined && air.us_aqi !== null ? air.us_aqi : air.european_aqi;
     const info = aqiInfo(aqi);
 
     return {
         city: loc.city,
         temperature: cur.temperature_2m,
+        tempMax: tmax === undefined ? null : tmax,
+        tempMin: tmin === undefined ? null : tmin,
         humidity: cur.relative_humidity_2m,
         wind: cur.wind_speed_10m,
         code: cur.weather_code,
