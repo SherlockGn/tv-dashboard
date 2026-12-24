@@ -423,7 +423,9 @@
         window.VideoUI = {
             handleKey: handleKey,
             handleBack: handleBack,
-            loadVideos: loadVideos
+            loadVideos: loadVideos,
+            // 播放中不进省电模式
+            isPlaying: function () { return mode === 'play'; }
         };
 
         loadVideos();

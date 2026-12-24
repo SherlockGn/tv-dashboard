@@ -34,14 +34,93 @@
 
     function tick() {
         var d = new Date();
+        setText('psclock', pad(d.getHours()) + ':' + pad(d.getMinutes()));
         if (MOCK) {
             var m = MOCK.split('-');
             d = new Date(Number(m[0]), Number(m[1]) - 1, Number(m[2]), d.getHours(), d.getMinutes(), d.getSeconds());
         }
         setText('time', pad(d.getHours()) + ':' + pad(d.getMinutes()));
         setText('date', (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + WEEKDAYS[d.getDay()]);
+        checkPowerSave();
     }
 
+    /* ---------- 省电模式 ----------
+     * 默认 0:00–6:00：屏幕换成纯白底 + 整体调暗（只留一个很淡的时钟），
+     * 并停掉天气/生日的 10 分钟定时轮询。按任意键离开省电模式 10 分钟，
+     * 10 分钟内没再按键、且还在时间段内，就再进去。
+     * 视频播放时不进省电模式（按键/退出视频会重新计这 10 分钟）。
+     */
+    var PS_START = 0;              // 0 点开始
+    var PS_END = 6;                // 6 点结束（不含）
+    var PS_WAKE_MS = 10 * 60 * 1000;
+    var psWakeUntil = 0;           // 按键唤醒到什么时候
+    var psActive = false;
+    var pollTimers = [];
+
+    function inPsWindow(d) {
+        return d.getHours() >= PS_START && d.getHours() < PS_END;
+    }
+
+    function stopPolling() {
+        for (var i = 0; i < pollTimers.length; i++) {
+            clearInterval(pollTimers[i]);
+        }
+        pollTimers = [];
+    }
+
+    function startPolling() {
+        stopPolling();
+        if (typeof fetch !== 'function') {
+            return;
+        }
+        pollTimers.push(setInterval(loadWeather, 10 * 60 * 1000));
+        pollTimers.push(setInterval(loadBirthdays, 10 * 60 * 1000));
+    }
+
+    function applyPowerSave(on) {
+        if (on === psActive) {
+            return;
+        }
+        psActive = on;
+        var el = document.getElementById('psave');
+        if (el) {
+            el.className = on ? 'psave on' : 'psave';
+        }
+        if (document.body) {
+            document.body.className = on ? 'powersave' : '';
+        }
+        if (on) {
+            stopPolling();
+        } else {
+            startPolling();
+            // 刚醒过来：数据可能停在半夜，马上拉一次
+            loadWeather();
+            loadBirthdays();
+        }
+    }
+
+    function checkPowerSave() {
+        var should = inPsWindow(new Date()) && Date.now() >= psWakeUntil;
+        if (should && !psActive &&
+            window.VideoUI && window.VideoUI.isPlaying && window.VideoUI.isPlaying()) {
+            return;
+        }
+        applyPowerSave(should);
+    }
+
+    // 按键：如果在省电模式就唤醒（10 分钟）并吃掉这一下按键；否则只把 10 分钟重新计时
+    function psOnKey() {
+        var was = psActive;
+        if (inPsWindow(new Date())) {
+            psWakeUntil = Date.now() + PS_WAKE_MS;
+            if (was) {
+                applyPowerSave(false);
+            }
+        }
+        return was;
+    }
+
+    // 等上面的状态都初始化完再开始走时钟（tick 里会调 checkPowerSave）
     tick();
     setInterval(tick, 1000);
 
@@ -177,9 +256,7 @@
             });
     }
 
-    loadWeather();
-    // 数据刷新：10 分钟一次。天气由服务器去外网抓，电视只访问内部服务器。
-    setInterval(loadWeather, 10 * 60 * 1000);
+    // 首次拉取和 10 分钟轮询统一在文件末尾启动（省电时间段里先不拉）。
 
     /* ---------- 照片轮播 ----------
      * 照片列表由服务器给（/api/photos），服务器读的是 web/photos 目录。
@@ -264,25 +341,46 @@
             .catch(function () { renderBirthday([]); });
     }
 
-    loadBirthdays();
-    // 和数据刷新一样，10 分钟一次（跨零点也能更新到当天）
-    setInterval(loadBirthdays, 10 * 60 * 1000);
+    // 和数据刷新一样 10 分钟一次（跨零点也能更新到当天），在末尾统一启动。
+
+    /* ---------- 启动 & 省电模式启动 ---------- */
+    checkPowerSave();
+    if (!psActive) {
+        loadWeather();
+        loadBirthdays();
+        startPolling();
+    }
 
     /* ---------- APK 宿主接口 ----------
-     * 按键先给视频层（它要处理【下】进入视频、播放时的快进/音量），
+     * 按键先过省电模式（在省电模式里任意键只负责唤醒），
+     * 再给视频层（它要处理【下】进入视频、播放时的快进/音量），
      * 视频层不理的键再走这里。
      */
     window.tvKey = function (name) {
+        if (psOnKey()) {
+            return;
+        }
         if (window.VideoUI && window.VideoUI.handleKey(name)) {
             return;
         }
     };
 
-    /* 返回：视频层先退，退完了才让 APK 退出 app。 */
+    /* 返回：省电模式先吃掉；视频层再退；退完了才让 APK 退出 app。 */
     window.tvBack = function () {
+        if (psOnKey()) {
+            return '1';
+        }
         if (window.VideoUI && window.VideoUI.handleBack()) {
             return '1';
         }
         return '0';
     };
+
+    // 浏览器预览：在 video.js 的 keydown 之前先过一遍省电模式
+    document.addEventListener('keydown', function (e) {
+        if (psOnKey()) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
 })();

@@ -540,3 +540,58 @@ body {
 .vlayer.playing .vhint {
     display: none;
 }
+
+/* ---------- 省电模式 ----------
+ * 0:00–6:00 进入：纯白背景 + 一层黑罩调暗，只留一个很淡的时钟。
+ * 盖在视频层（z-index 20）上面。调暗程度改 .psave-dim 的透明度。
+ */
+.psave {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: none;
+    background: #fff;
+    z-index: 30;
+}
+
+.psave.on {
+    display: block;
+}
+
+.psave-dim {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.85);
+}
+
+.psave-clock {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-num);
+    font-size: 72px;
+    font-size: 9vw;
+    font-weight: 200;
+    color: rgba(255, 255, 255, 0.28);
+    letter-spacing: 0.04em;
+}
+
+/* 省电模式时把底下的内容藏掉，省得光晕动画白跑 */
+body.powersave .bg,
+body.powersave .glow,
+body.powersave .head,
+body.powersave .center,
+body.powersave .pills,
+body.powersave .vlayer {
+    display: none;
+}

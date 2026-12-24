@@ -253,6 +253,17 @@ webView.settings.mediaPlaybackRequiresUserGesture = false
 代价是按键映射要从 APK 挪到网页侧（Android keycode → DOM `e.key`），
 且 `DPAD_CENTER` 在 WebView 里给不给 `e.key='Enter'` 还需要再验一次。
 
+## 省电模式
+
+默认每天 0:00–6:00 自动进入（`web/app.js` 里的 `PS_START` / `PS_END`）：
+
+- 屏幕换成纯白底 + 一层黑罩调暗（`web/style.css` 的 `.psave-dim`，透明度 0.85），
+  中间只留一个很淡的时钟；底下的光晕等动画隐藏
+- 停掉天气、生日的 10 分钟定时轮询；时间段内打开/刷新页面也不先拉数据
+- 按任意键（含返回键）离开省电模式 10 分钟：这一下按键只负责唤醒，之后按键正常用，
+  每按一次重新计 10 分钟；10 分钟没按键且还在时间段内就再进去
+- 视频播放中不进入省电模式
+
 ## 技术选型
 
 - Gradle 8.7 / AGP 8.5.2 / Kotlin 1.9.24 / compileSdk 34 / minSdk 21
