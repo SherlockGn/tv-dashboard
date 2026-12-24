@@ -16,6 +16,7 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 
@@ -24,7 +25,8 @@ const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const SRC = process.argv[2];
 const OUT = path.resolve(process.argv[3] || path.join(__dirname, '..', 'videos'));
 const SRC_EXT = ['.mp4', '.m4v', '.mkv', '.mov', '.avi', '.webm', '.wmv', '.flv'];
-const JOBS = Number(process.env.JOBS) || 3;
+// 默认单路：转码很吃 CPU，别把机器占满。机器闲的时候可以用 JOBS=2 加快。
+const JOBS = Number(process.env.JOBS) || 1;
 
 // 电视 960x540 的 CSS 视口，但源是 640x426，保持原分辨率即可
 const VP9_ARGS = [
@@ -73,6 +75,10 @@ function run(args) {
         let err = '';
         p.stderr.on('data', (c) => { err += c; });
         p.on('error', reject);
+        // 降优先级：转码是后台活，不该抢前台
+        try {
+            os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
+        } catch (err2) { /* 拿不到就算了 */ }
         p.on('close', (code) => {
             if (code === 0) {
                 resolve();
