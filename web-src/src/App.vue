@@ -483,3 +483,326 @@ export default {
     }
 };
 </script>
+
+<style scoped>
+
+/* ---------- 照片轮播（背景） ---------- */
+.photo {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--plane);
+}
+
+.photo-slide {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transform: scale(1.06);
+    transition: opacity 0.9s ease;
+    background-size: cover;
+    background-position: center;
+}
+
+.photo-slide.on {
+    opacity: 1;
+    animation: kenburns 6s linear forwards;
+}
+
+@keyframes kenburns {
+    from {
+        transform: scale(1.06);
+    }
+
+    to {
+        transform: scale(1);
+    }
+}
+
+/* 暗蒙版：中心压暗保证主角数字清楚，四周留出照片 */
+.photo-scrim {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background:
+        radial-gradient(58% 52% at 50% 52%, rgba(11, 13, 18, 0.70) 0%, rgba(11, 13, 18, 0.28) 72%, rgba(11, 13, 18, 0) 100%),
+        linear-gradient(180deg, rgba(11, 13, 18, 0.68) 0%, rgba(11, 13, 18, 0.76) 55%, rgba(11, 13, 18, 0.94) 100%);
+}
+
+/* ---------- 环境光晕 ---------- */
+.glow {
+    position: absolute;
+    border-radius: 50%;
+}
+
+.g1 {
+    top: -34vw;
+    left: -10vw;
+    width: 74vw;
+    height: 74vw;
+    background: radial-gradient(closest-side, rgba(57, 135, 229, 0.34) 0%, rgba(57, 135, 229, 0) 100%);
+    animation: drift1 12s ease-in-out infinite alternate;
+}
+
+.g2 {
+    top: 6vw;
+    right: -24vw;
+    width: 64vw;
+    height: 64vw;
+    background: radial-gradient(closest-side, rgba(123, 63, 228, 0.26) 0%, rgba(123, 63, 228, 0) 100%);
+    animation: drift2 14s ease-in-out infinite alternate;
+}
+
+.g3 {
+    bottom: -36vw;
+    left: 20vw;
+    width: 70vw;
+    height: 70vw;
+    background: radial-gradient(closest-side, rgba(12, 163, 12, 0.16) 0%, rgba(12, 163, 12, 0) 100%);
+    animation: drift3 11s ease-in-out infinite alternate;
+}
+
+@keyframes drift1 {
+    from {
+        transform: translate3d(0, 0, 0);
+    }
+
+    to {
+        transform: translate3d(14vw, 6vw, 0);
+    }
+}
+
+@keyframes drift2 {
+    from {
+        transform: translate3d(0, 0, 0);
+    }
+
+    to {
+        transform: translate3d(-12vw, 10vw, 0);
+    }
+}
+
+@keyframes drift3 {
+    from {
+        transform: translate3d(0, 0, 0);
+    }
+
+    to {
+        transform: translate3d(-8vw, -8vw, 0);
+    }
+}
+
+/* ---------- 顶栏：城市 / 时钟 / 日期 ---------- */
+.head {
+    position: absolute;
+    top: 2.4vw;
+    left: 2.8vw;
+    right: 2.8vw;
+    display: flex;
+    align-items: baseline;
+}
+
+.city {
+    font-size: 11px;
+    font-size: 1.15vw;
+    letter-spacing: 0.42em;
+    color: var(--ink-3);
+}
+
+.clock {
+    margin-left: auto;
+    font-family: var(--font-num);
+    font-size: 34px;
+    font-size: 3.6vw;
+    font-weight: 300;
+    color: var(--ink-1);
+}
+
+.date {
+    margin-left: 1vw;
+    font-size: 14px;
+    font-size: 1.5vw;
+    color: var(--ink-3);
+}
+
+/* ---------- 中心：图标 + 气温 + 天气 ---------- */
+.center {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding-bottom: 5vw;
+    text-align: center;
+}
+
+.icon {
+    margin-bottom: 2.2vw;
+    height: 9.5vw;
+}
+
+.icon >>> svg {
+    width: 9.5vw;
+    height: 9.5vw;
+}
+
+.hero {
+    font-family: var(--font-num);
+    font-size: 90px;
+    font-size: 11vw;
+    font-weight: 200;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: var(--ink-1);
+}
+
+.hero sup {
+    font-size: 27px;
+    font-size: 2.8vw;
+    font-weight: 300;
+    vertical-align: super;
+    color: var(--ink-2);
+}
+
+/* 大字号下字体里的句点会变成方块，小数点自己用 CSS 画一个圆点 */
+.dp {
+    display: inline-block;
+    width: 0.10em;
+    height: 0.10em;
+    border-radius: 50%;
+    background: currentColor;
+    margin: 0 0.05em;
+    vertical-align: baseline;
+}
+
+.word {
+    margin-top: 0.9vw;
+    font-size: 17px;
+    font-size: 1.7vw;
+    font-weight: 300;
+    letter-spacing: 0.5em;
+    text-indent: 0.5em;
+    color: var(--ink-2);
+}
+
+/* 最高 / 最低气温，在天气词下面一行 */
+.range {
+    margin-top: 0.8vw;
+    font-family: var(--font-num);
+    font-size: 11px;
+    font-size: 1.1vw;
+    color: var(--ink-2);
+    letter-spacing: 0.08em;
+}
+
+/* ---------- 底部指标胶囊 ---------- */
+.pills {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 2.8vw;
+    text-align: center;
+}
+
+.pill {
+    display: inline-block;
+    margin: 0 0.45vw;
+    padding: 0.85vw 1.5vw;
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    font-size: 12px;
+    font-size: 1.2vw;
+    color: var(--ink-3);
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+
+.pill b {
+    margin-left: 0.45vw;
+    font-family: var(--font-num);
+    font-weight: 400;
+    color: var(--ink-1);
+}
+
+/* 状态点：颜色只落在标记上，文字保持墨色 */
+.dot {
+    display: inline-block;
+    width: 0.62vw;
+    height: 0.62vw;
+    margin-right: 0.45vw;
+    border-radius: 50%;
+    vertical-align: middle;
+    background: var(--ink-2);
+}
+
+.dot-good {
+    background: var(--good);
+}
+
+.dot-warn {
+    background: var(--warn);
+}
+
+/* 生日图标 */
+.pill >>> .bday-icon {
+    width: 1.5vw;
+    height: 1.5vw;
+    margin-right: 0.5vw;
+    vertical-align: middle;
+}
+
+.pill >>> .bday-icon path,
+.pill >>> .bday-icon circle {
+    stroke: var(--accent);
+}
+
+
+/* ---------- 省电模式 ----------
+ * 0:00–6:00 进入：纯黑背景（最省电、夜间不刺眼），只留一个很淡的时钟。
+ * 盖在视频层（z-index 20）上面。
+ */
+.psave {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: none;
+    background: #000;
+    z-index: 30;
+}
+
+.psave.on {
+    display: block;
+}
+
+.psave-clock {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-num);
+    font-size: 72px;
+    font-size: 9vw;
+    font-weight: 200;
+    color: rgba(255, 255, 255, 0.28);
+    letter-spacing: 0.04em;
+}
+</style>

@@ -328,3 +328,209 @@ export default {
     }
 };
 </script>
+
+<style scoped>
+/* ---------- 视频层 ----------
+ *
+ * 按【下】从仪表盘进入。两栏：左边文件夹，右边文件。
+ * 播放时整屏是视频，底部一条进度。
+ */
+
+.vlayer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: none;
+    background: var(--plane);
+    z-index: 20;
+}
+
+.vlayer.on {
+    display: block;
+}
+
+.vhead {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 5.5vw;
+    padding: 1.8vw 2.6vw 0 2.6vw;
+    display: flex;
+    align-items: baseline;
+}
+
+.vtitle {
+    font-size: 13px;
+    font-size: 1.35vw;
+    letter-spacing: 0.4em;
+    color: var(--ink-3);
+}
+
+.vpath {
+    margin-left: auto;
+    font-size: 13px;
+    font-size: 1.35vw;
+    color: var(--ink-1);
+}
+
+.vcols {
+    position: absolute;
+    top: 7vw;
+    left: 2.6vw;
+    right: 2.6vw;
+    bottom: 5.5vw;
+    display: flex;
+}
+
+.vcol {
+    width: 32%;
+    margin-right: 3%;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.vcol:last-child {
+    margin-right: 0;
+}
+
+.vcol-title {
+    font-size: 10px;
+    font-size: 1.05vw;
+    letter-spacing: 0.28em;
+    color: var(--ink-3);
+    margin-bottom: 0.8vw;
+    flex: none;
+}
+
+.vlist {
+    border-top: 1px solid var(--hairline);
+    height: 100%;
+    overflow: hidden;
+    flex: 1 1 auto;
+    min-height: 0;
+    position: relative;
+}
+
+.vrow {
+    display: flex;
+    align-items: baseline;
+    padding: 0.55vw 0.6vw;
+    font-size: 12px;
+    font-size: 1.25vw;
+    color: var(--ink-2);
+    border-bottom: 1px solid var(--hairline);
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+/* 选中项：左边一道亮条 + 白字，不靠颜色单独表意 */
+.vrow.sel {
+    color: var(--ink-1);
+    border-left: 0.28vw solid var(--accent);
+    padding-left: 0.32vw;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.vrow .vname {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vtag {
+    margin-left: auto;
+    font-size: 9px;
+    font-size: 0.95vw;
+    color: var(--warn);
+    padding-left: 0.6vw;
+}
+
+.vempty {
+    padding: 0.55vw 0.6vw;
+    font-size: 12px;
+    font-size: 1.25vw;
+    color: var(--ink-3);
+    border-bottom: 1px solid var(--hairline);
+}
+
+/* ---------- 播放器 ---------- */
+
+.vplayer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: none;
+    background: #000;
+}
+
+.vlayer.playing .vplayer {
+    display: block;
+}
+
+.vplayer video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.vplay-info {
+    position: absolute;
+    left: 2.6vw;
+    right: 2.6vw;
+    bottom: 3.6vw;
+    display: flex;
+    align-items: baseline;
+}
+
+.vplay-name {
+    font-size: 12px;
+    font-size: 1.25vw;
+    color: var(--ink-1);
+}
+
+.vplay-time {
+    margin-left: auto;
+    font-family: var(--font-num);
+    font-size: 12px;
+    font-size: 1.2vw;
+    color: var(--ink-2);
+}
+
+.vbar {
+    position: absolute;
+    left: 2.6vw;
+    right: 2.6vw;
+    bottom: 2.4vw;
+    height: 0.28vw;
+    background: rgba(255, 255, 255, 0.18);
+}
+
+.vbar-fill {
+    width: 0;
+    height: 100%;
+    background: var(--accent);
+}
+
+/* 提示行：播放时藏在播放器上面，浏览时在最底下 */
+.vhint {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 1.6vw;
+    text-align: center;
+    font-size: 11px;
+    font-size: 1.1vw;
+    color: var(--ink-3);
+    letter-spacing: 0.12em;
+}
+
+.vlayer.playing .vhint {
+    display: none;
+}
+</style>

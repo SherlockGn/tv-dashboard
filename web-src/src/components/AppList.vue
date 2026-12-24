@@ -22,3 +22,87 @@ export default {
     }
 };
 </script>
+
+<style scoped>
+
+/* ---------- 应用列表 ----------
+ * 仪表盘按【下】进入：一排应用图标，视频是第一个 app。
+ * 在视频层（z-index 20）下面、省电层（z-index 30）上面。
+ */
+.applist {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: none;
+    background: var(--plane);
+    z-index: 15;
+}
+
+.applist.on {
+    display: block;
+}
+
+.al-head {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 5.5vw;
+    padding: 1.8vw 2.6vw 0 2.6vw;
+    display: flex;
+    align-items: baseline;
+}
+
+.al-title {
+    font-size: 13px;
+    font-size: 1.35vw;
+    letter-spacing: 0.4em;
+    color: var(--ink-3);
+}
+
+.al-grid {
+    position: absolute;
+    top: 12vw;
+    left: 3vw;
+    right: 3vw;
+    text-align: center;
+}
+
+.al-tile {
+    display: inline-block;
+    vertical-align: top;
+    width: 14vw;
+    margin: 0 1.2vw 2vw 1.2vw;
+    padding: 1.8vw 0 1.4vw 0;
+    border: 1px solid var(--hairline);
+    border-radius: 1vw;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--ink-2);
+    text-align: center;
+}
+
+.al-tile.sel {
+    color: var(--ink-1);
+    border-color: var(--accent);
+    background: rgba(57, 135, 229, 0.18);
+}
+
+.al-icon {
+    height: 4.4vw;
+    margin-bottom: 0.8vw;
+    line-height: 0;
+}
+
+.al-icon >>> svg {
+    width: 4.4vw;
+    height: 4.4vw;
+}
+
+.al-name {
+    font-size: 13px;
+    font-size: 1.35vw;
+    letter-spacing: 0.1em;
+}
+</style>
