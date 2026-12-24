@@ -9,7 +9,6 @@
                 <div class="al-name">{{ a.name }}</div>
             </div>
         </div>
-        <div class="al-hint">左右选择 · OK 打开 · 返回退出</div>
     </section>
 </template>
 

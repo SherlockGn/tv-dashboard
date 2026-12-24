@@ -669,14 +669,3 @@ body.powersave .applist {
     letter-spacing: 0.1em;
 }
 
-.al-hint {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 1.6vw;
-    text-align: center;
-    font-size: 11px;
-    font-size: 1.1vw;
-    color: var(--ink-3);
-    letter-spacing: 0.12em;
-}
