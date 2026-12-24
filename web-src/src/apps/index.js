@@ -1,6 +1,9 @@
 import VideosApp from './VideosApp.vue';
 import SlidingPuzzle from './SlidingPuzzle.vue';
 import PhotosApp from './PhotosApp.vue';
+import TetrisApp from './TetrisApp.vue';
+import SnakeApp from './SnakeApp.vue';
+import MinesweeperApp from './MinesweeperApp.vue';
 
 /* 应用注册表：加一个 app 就在这加一项。
  * 每项：{ id, name, icon(内联 SVG 字符串), component }
@@ -30,5 +33,37 @@ export const APPS = [
             '<path d="M5 32l10-9 8 7 7-6 13 11" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>' +
             '<circle cx="17" cy="19" r="3.4" stroke="currentColor" stroke-width="2.2"/></svg>',
         component: PhotosApp
+    },
+    {
+        id: 'tetris',
+        name: '方块',
+        icon: '<svg viewBox="0 0 48 48" fill="none">' +
+            '<rect x="6" y="6" width="12" height="12" rx="1.6" stroke="currentColor" stroke-width="2.4"/>' +
+            '<rect x="18" y="6" width="12" height="12" rx="1.6" stroke="currentColor" stroke-width="2.4"/>' +
+            '<rect x="30" y="6" width="12" height="12" rx="1.6" stroke="currentColor" stroke-width="2.4"/>' +
+            '<rect x="18" y="18" width="12" height="12" rx="1.6" stroke="currentColor" stroke-width="2.4"/>' +
+            '<rect x="6" y="18" width="12" height="12" rx="1.6" stroke="currentColor" stroke-width="2.4"/>' +
+            '<rect x="30" y="18" width="12" height="12" rx="1.6" stroke="currentColor" stroke-width="2.4"/>' +
+            '<rect x="18" y="30" width="12" height="12" rx="1.6" stroke="currentColor" stroke-width="2.4"/></svg>',
+        component: TetrisApp
+    },
+    {
+        id: 'snake',
+        name: '贪吃蛇',
+        icon: '<svg viewBox="0 0 48 48" fill="none">' +
+            '<path d="M8 34h10a6 6 0 006-6v-8a6 6 0 016-6h4" stroke="currentColor" stroke-width="2.8" ' +
+            'stroke-linecap="round" stroke-linejoin="round"/>' +
+            '<circle cx="37" cy="14" r="3.4" fill="currentColor"/>' +
+            '<path d="M8 40h26" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity="0.5"/></svg>',
+        component: SnakeApp
+    },
+    {
+        id: 'minesweeper',
+        name: '扫雷',
+        icon: '<svg viewBox="0 0 48 48" fill="none">' +
+            '<circle cx="24" cy="24" r="8" stroke="currentColor" stroke-width="2.6"/>' +
+            '<path d="M24 6v8M24 34v8M6 24h8M34 24h8M11 11l6 6M31 31l6 6M37 11l-6 6M17 31l-6 6" ' +
+            'stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+        component: MinesweeperApp
     }
 ];
