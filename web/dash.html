@@ -36,10 +36,42 @@
             <span class="pill">空气<b id="p-aqi">--</b></span>
             <span class="pill">PM2.5<b id="p-pm25">--</b></span>
             <span class="pill bday" id="p-bday"></span>
+            <span class="pill video" id="p-video"></span>
         </footer>
+
+        <!-- 视频层：按文件夹选片。默认藏起来，按【下】进入 -->
+        <section class="vlayer" id="vlayer">
+            <div class="vhead">
+                <span class="vtitle">视频</span>
+                <span class="vpath" id="vpath">--</span>
+            </div>
+
+            <div class="vcols">
+                <div class="vcol">
+                    <div class="vcol-title">文件夹</div>
+                    <div class="vlist" id="vflist"></div>
+                </div>
+                <div class="vcol">
+                    <div class="vcol-title">文件</div>
+                    <div class="vlist" id="vfilelist"></div>
+                </div>
+            </div>
+
+            <div class="vplayer">
+                <video id="vvideo" playsinline preload="metadata"></video>
+                <div class="vplay-info">
+                    <span class="vplay-name" id="vname"></span>
+                    <span class="vplay-time" id="vtime">00:00 / 00:00</span>
+                </div>
+                <div class="vbar"><div class="vbar-fill" id="vfill"></div></div>
+            </div>
+
+            <div class="vhint" id="vhint"></div>
+        </section>
     </div>
 
     <script src="app.js"></script>
+    <script src="video.js"></script>
 </body>
 
 </html>

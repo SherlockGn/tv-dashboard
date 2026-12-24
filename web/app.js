@@ -246,8 +246,20 @@
     setInterval(loadBirthdays, 10 * 60 * 1000);
 
     /* ---------- APK 宿主接口 ----------
-     * 这版没有可聚焦的东西，留空实现，宿主调用不会报错。
+     * 按键先给视频层（它要处理【下】进入视频、播放时的快进/音量），
+     * 视频层不理的键再走这里。
      */
-    window.tvKey = function () { };
-    window.tvBack = function () { return '0'; };
+    window.tvKey = function (name) {
+        if (window.VideoUI && window.VideoUI.handleKey(name)) {
+            return;
+        }
+    };
+
+    /* 返回：视频层先退，退完了才让 APK 退出 app。 */
+    window.tvBack = function () {
+        if (window.VideoUI && window.VideoUI.handleBack()) {
+            return '1';
+        }
+        return '0';
+    };
 })();

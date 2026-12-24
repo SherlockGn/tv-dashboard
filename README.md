@@ -20,12 +20,15 @@ app/                     ← 只有 APK 壳，不含仪表盘内容
 web/                     ← 仪表盘本体（唯一一份）
 ├── dash.html
 ├── style.css
-└── app.js
+├── app.js
+└── video.js          视频层：按文件夹选片 + 播放
 photos/                  ← 轮播照片（jpg/png/webp，按文件名排序播放）
+videos/                  ← 视频，按子文件夹分组（转码产物，不入库）
 tools/
 ├── serve.js           本地仪表盘服务器（零依赖）
 ├── weather.js         天气/空气质量抓取 + 缓存（零依赖）
 ├── lunar.js           农历换算（来自 birthday 项目，算农历生日用）
+├── transcode.js       视频转码：任意格式 → VP9/WebM
 ├── gen-icons.js       生成图标/横幅的 PNG（零依赖）
 └── ci-watch.js        监控 GitHub Actions 运行
 .github/workflows/
@@ -156,12 +159,32 @@ adb install -r app-release.apk
 
 | 键 | 作用 |
 |---|---|
-| 返回 | 退出 app |
+| 下 | 从仪表盘进入视频层 |
+| 上下 | 浏览时选择；播放时调音量 |
+| 左右 | 浏览时切换文件夹栏 / 文件栏；播放时快退快进 10 秒 |
+| OK | 浏览时确认（进文件夹 / 放片）；播放时暂停 / 继续 |
+| 返回 | 逐层退出（播放 → 浏览 → 关视频层 → 退出 app） |
 | 菜单 | 重新连接服务器加载仪表盘 |
 
-这版界面不接收焦点，所以方向键和 OK 键没有用途。网页和 APK 用的是同一套接口：
-APK 里由 `MainActivity` 把按键转成 `window.tvKey(name)` / `window.tvBack()`，
-浏览器里由 `app.js` 自己监听键盘。
+网页和 APK 用的是同一套接口：APK 里由 `MainActivity` 把按键转成
+`window.tvKey(name)` / `window.tvBack()`，浏览器里由 `video.js` 自己监听键盘。
+
+## 视频
+
+电视上按【下】进视频层：左边一栏是文件夹，右边一栏是文件，OK 播放。
+
+- 服务器接口：`GET /api/videos` 给列表，`GET /videos/<文件夹>/<文件名>` 取文件
+  （支持 Range / 206，所以能拖进度、能快进快退）。
+- **格式必须是 VP9/WebM**：电视的 WebView（Chrome 66）虽然对 H.264 的
+  `canPlayType` 报 `probably`，实测解码直接失败
+  （`DECODER_ERROR_NOT_SUPPORTED`）；VP9 1080p 实时无丢帧。
+  详见 `videos/README.md`。
+- 转码：`node tools/transcode.js "<源目录>"`，按源文件名的 `[分类]` 前缀分组，
+  已转过的会自动跳过。
+- **有声播放**依赖 APK 里的一行设置
+  （`webView.settings.mediaPlaybackRequiresUserGesture = false`）：
+  遥控器按键是通过 `evaluateJavascript` 转发到网页的，不算「用户手势」，
+  Chrome 会拦掉有声自动播放、只放静音。改这行要重编 APK（CI 里编译）。
 
 ## 技术选型
 

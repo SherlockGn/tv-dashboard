@@ -21,6 +21,10 @@ photos/*.jpeg
 photos/*.png
 photos/*.webp
 
+# 视频（转码产物，体积大，不入库；只保留说明文件）
+/videos/*
+!/videos/README.md
+
 # OS
 .DS_Store
 Thumbs.db

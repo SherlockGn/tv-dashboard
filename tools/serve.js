@@ -17,6 +17,7 @@ const weather = require('./weather');
 
 const ROOT = path.join(__dirname, '..', 'web');
 const PHOTOS = path.join(__dirname, '..', 'photos');
+const VIDEOS = path.join(__dirname, '..', 'videos');
 const PORT = Number(process.argv[2]) || 8000;
 const BIRTHDAY_API = process.env.BIRTHDAY_API || 'http://127.0.0.1:2999';
 
@@ -33,10 +34,13 @@ const MIME = {
     '.jpeg': 'image/jpeg',
     '.webp': 'image/webp',
     '.svg': 'image/svg+xml',
-    '.ico': 'image/x-icon'
+    '.ico': 'image/x-icon',
+    '.webm': 'video/webm',
+    '.mp4': 'video/mp4'
 };
 
 const PHOTO_EXT = ['.jpg', '.jpeg', '.png', '.webp'];
+const VIDEO_EXT = ['.webm', '.mp4'];
 
 function sendJson(res, code, obj) {
     const body = Buffer.from(JSON.stringify(obj), 'utf8');
@@ -60,6 +64,85 @@ function listPhotos() {
         .filter((n) => PHOTO_EXT.indexOf(path.extname(n).toLowerCase()) >= 0)
         .sort()
         .map((n) => ({ name: n, url: '/photos/' + encodeURIComponent(n) }));
+}
+
+/** 视频列表：扫 videos/ 目录下的子文件夹，每个文件夹一组文件。
+ *  电视的 WebView（Chrome 66）只解得动 VP9/WebM，mp4 标成「需转码」。 */
+function listVideos() {
+    let dirs = [];
+    try {
+        dirs = fs.readdirSync(VIDEOS).filter((n) => {
+            try {
+                return fs.statSync(path.join(VIDEOS, n)).isDirectory();
+            } catch (err) {
+                return false;
+            }
+        }).sort();
+    } catch (err) {
+        return [];
+    }
+    const out = [];
+    dirs.forEach((dir) => {
+        let names = [];
+        try {
+            names = fs.readdirSync(path.join(VIDEOS, dir));
+        } catch (err) {
+            return;
+        }
+        const files = names
+            .filter((n) => VIDEO_EXT.indexOf(path.extname(n).toLowerCase()) >= 0)
+            .sort()
+            .map((n) => ({
+                name: n,
+                path: dir + '/' + n,
+                url: '/videos/' + encodeURIComponent(dir) + '/' + encodeURIComponent(n),
+                playable: path.extname(n).toLowerCase() === '.webm'
+            }));
+        if (files.length) {
+            out.push({ name: dir, files: files });
+        }
+    });
+    return out;
+}
+
+/** 带 Range 支持地发一个文件（视频拖进度条要用）。 */
+function sendFileRange(req, res, file, type) {
+    let st;
+    try {
+        st = fs.statSync(file);
+    } catch (err) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('404');
+        return;
+    }
+    const range = req.headers.range;
+    const base = {
+        'Content-Type': type,
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': 'no-store, must-revalidate'
+    };
+    if (range) {
+        const m = /bytes=(\d*)-(\d*)/.exec(range);
+        if (m) {
+            let start = m[1] === '' ? st.size - (m[2] === '' ? 0 : Number(m[2])) : Number(m[1]);
+            let end = m[2] === '' || m[1] === '' ? st.size - 1 : Number(m[2]);
+            if (isNaN(start)) { start = 0; }
+            if (isNaN(end) || end >= st.size) { end = st.size - 1; }
+            if (start > end) {
+                res.writeHead(416, { 'Content-Range': 'bytes */' + st.size });
+                res.end();
+                return;
+            }
+            res.writeHead(206, Object.assign({}, base, {
+                'Content-Range': 'bytes ' + start + '-' + end + '/' + st.size,
+                'Content-Length': end - start + 1
+            }));
+            fs.createReadStream(file, { start: start, end: end }).pipe(res);
+            return;
+        }
+    }
+    res.writeHead(200, Object.assign({}, base, { 'Content-Length': st.size }));
+    fs.createReadStream(file).pipe(res);
 }
 
 function httpGetJson(url) {
@@ -162,6 +245,25 @@ const server = http.createServer((req, res) => {
     // 照片列表（轮播用）
     if (urlPath === '/api/photos') {
         sendJson(res, 200, listPhotos());
+        return;
+    }
+
+    // 视频列表（按文件夹分组）
+    if (urlPath === '/api/videos') {
+        sendJson(res, 200, listVideos());
+        return;
+    }
+
+    // 视频文件：videos/<文件夹>/<文件名>，支持 Range
+    if (urlPath.indexOf('/videos/') === 0) {
+        const rel = decodeURIComponent(urlPath.slice('/videos/'.length));
+        const file = path.join(VIDEOS, rel);
+        if (!file.startsWith(VIDEOS) || file.indexOf('..') >= 0) {
+            res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end('403 forbidden');
+            return;
+        }
+        sendFileRange(req, res, file, MIME[path.extname(file).toLowerCase()] || 'application/octet-stream');
         return;
     }
 

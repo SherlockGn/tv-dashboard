@@ -39,6 +39,9 @@ class MainActivity : Activity() {
         webView = WebView(this)
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
+        // 视频播放：网页用 evaluateJavascript 转发遥控器按键，那不算「用户手势」，
+        // Chrome 会拦掉有声自动播放（只放静音）。这里放开，视频才能带声音播。
+        webView.settings.mediaPlaybackRequiresUserGesture = false
         webView.setBackgroundColor(0xFF0B1020.toInt())
         webView.isFocusable = true
         webView.isFocusableInTouchMode = true
