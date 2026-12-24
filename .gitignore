@@ -34,3 +34,6 @@ Thumbs.db
 
 # 本地纪念日（私人数据，不入库）
 anniversaries.json
+
+# app 存档（本地运行时数据，不入库）
+saves/

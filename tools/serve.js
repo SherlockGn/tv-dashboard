@@ -19,6 +19,7 @@ const ROOT = path.join(__dirname, '..', 'dist'); // Vue 构建产物（web-src/ 
 const PHOTOS = path.join(__dirname, '..', 'photos');
 const VIDEOS = path.join(__dirname, '..', 'videos');
 const ANNIVERSARIES = path.join(__dirname, '..', 'anniversaries.json');
+const SAVES = path.join(__dirname, '..', 'saves'); // 各 app 的存档：saves/<app>.json
 const PORT = Number(process.argv[2]) || 8000;
 const BIRTHDAY_API = process.env.BIRTHDAY_API || 'http://127.0.0.1:2999';
 
@@ -104,6 +105,68 @@ function listVideos() {
         }
     });
     return out;
+}
+
+/** 通用存档：saves/<app>.json。GET 取整个对象（没有就 {}）；POST 顶层字段合并后写回。 */
+const SAVE_NAME = /^[a-zA-Z0-9_-]{1,40}$/;
+
+function readSave(name) {
+    try {
+        const obj = JSON.parse(fs.readFileSync(path.join(SAVES, name + '.json'), 'utf8'));
+        return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {};
+    } catch (err) {
+        return {};
+    }
+}
+
+function writeSave(name, obj) {
+    fs.mkdirSync(SAVES, { recursive: true });
+    fs.writeFileSync(path.join(SAVES, name + '.json'), JSON.stringify(obj, null, 2), 'utf8');
+}
+
+function handleSave(req, res, name) {
+    if (!SAVE_NAME.test(name)) {
+        sendJson(res, 400, { error: 'bad name' });
+        return;
+    }
+    if (req.method === 'GET') {
+        sendJson(res, 200, readSave(name));
+        return;
+    }
+    if (req.method !== 'POST') {
+        res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('405');
+        return;
+    }
+    let body = '';
+    let tooBig = false;
+    req.setEncoding('utf8');
+    req.on('data', (c) => {
+        body += c;
+        if (body.length > 65536) {
+            tooBig = true;
+            req.destroy();
+        }
+    });
+    req.on('end', () => {
+        if (tooBig) {
+            return;
+        }
+        let patch;
+        try {
+            patch = JSON.parse(body || '{}');
+        } catch (err) {
+            sendJson(res, 400, { error: 'bad json' });
+            return;
+        }
+        if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+            sendJson(res, 400, { error: 'bad json' });
+            return;
+        }
+        const merged = Object.assign({}, readSave(name), patch);
+        writeSave(name, merged);
+        sendJson(res, 200, merged);
+    });
 }
 
 /** 带 Range 支持地发一个文件（视频拖进度条要用）。 */
@@ -290,6 +353,12 @@ const server = http.createServer((req, res) => {
             return;
         }
         sendFileRange(req, res, file, MIME[path.extname(file).toLowerCase()] || 'application/octet-stream');
+        return;
+    }
+
+    // 通用存档（app 用）：GET/POST /api/save/<app>
+    if (urlPath.indexOf('/api/save/') === 0) {
+        handleSave(req, res, urlPath.slice('/api/save/'.length));
         return;
     }
 

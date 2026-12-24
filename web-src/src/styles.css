@@ -61,6 +61,7 @@ body.powersave .head,
 body.powersave .center,
 body.powersave .pills,
 body.powersave .vlayer,
-body.powersave .applist {
+body.powersave .applist,
+body.powersave .slayer {
     display: none;
 }

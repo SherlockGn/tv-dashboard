@@ -206,6 +206,21 @@ adb install -r app-release.apk
 
 视频 app 里：左边一栏是文件夹，右边一栏是文件，OK 播放；返回先回应用列表，再回仪表盘。
 
+华容道 app：3×3 / 4×4 / 5×5 数字推盘。菜单左右选尺寸、OK 开始；游戏中方向键滑动方块
+（按的方向就是方块滑动的方向）、OK 重新开始、返回回菜单。每个尺寸记录最佳成绩
+（步数少优先，同部数比用时），存服务器 `saves/puzzle.json`。
+
+## 存档接口
+
+各 app 的数据统一存服务器，不用 localStorage：
+
+```
+GET  /api/save/<app>       取整个对象，没有就返回 {}
+POST /api/save/<app>       请求体是 JSON 对象，顶层字段合并后写回，返回合并后的对象
+```
+
+`<app>` 只允许字母数字下划线横线；数据落在仓库根目录 `saves/<app>.json`（已 gitignore）。
+
 - 服务器接口：`GET /api/videos` 给列表，`GET /videos/<文件夹>/<文件名>` 取文件
   （支持 Range / 206，所以能拖进度、能快进快退）。
 - **格式必须是 VP9/WebM**：电视的 WebView（Chrome 66）虽然对 H.264 的
