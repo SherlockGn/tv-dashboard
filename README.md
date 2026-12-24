@@ -181,10 +181,44 @@ adb install -r app-release.apk
   详见 `videos/README.md`。
 - 转码：`node tools/transcode.js "<源目录>"`，按源文件名的 `[分类]` 前缀分组，
   已转过的会自动跳过。
-- **有声播放**依赖 APK 里的一行设置
-  （`webView.settings.mediaPlaybackRequiresUserGesture = false`）：
-  遥控器按键是通过 `evaluateJavascript` 转发到网页的，不算「用户手势」，
-  Chrome 会拦掉有声自动播放、只放静音。改这行要重编 APK（CI 里编译）。
+
+### 为什么自己调 `play()`
+
+`<video>` 只有两种启动方式：`autoplay` 属性，或原生 `controls` 里的播放按钮。
+**遥控器 OK 走不通原生控件**——在电视 WebView（Chrome 66）上实测：
+
+| 操作 | 结果 |
+|---|---|
+| 遥控器 OK（`adb shell input keyevent 23`） | 不播，连 `play` 事件都不触发 |
+| CDP 注入可信 `keydown Enter`（`isTrusted=true`） | 页面收到了按键，但**仍然不播** |
+| 鼠标点击原生播放按钮 | 能播 |
+
+原生媒体控件在 WebView 里只吃鼠标/触摸，不吃键盘。而且那条控件条会压在画面上
+（底部一整条白底，含进度、音量、下载），所以干脆自己做播放状态和控件，
+`play()` 由 `web/video.js` 调。
+
+### 有声播放与「用户手势」
+
+Chrome 的自动播放策略：媒体带声音时，`play()` 必须在**有过真实用户操作**的上下文里
+调用，否则抛 `NotAllowedError`（这不是"自动播放"，是被拦的 `play()` 调用）。
+
+问题在于 APK 把遥控器按键全截走了（`RemoteKey.name()` 覆盖 `DPAD_*`、
+`DPAD_CENTER`、`ENTER`、`SPACE`、`MEDIA_PLAY_PAUSE`），用
+`evaluateJavascript("window.tvKey('CENTER')")` 转发成 JS——**页面因此永远收不到
+可信 keydown**，手势闸门一直关着，有声播放必被拒。
+
+现在的解法是 APK 里一行：
+
+```kotlin
+webView.settings.mediaPlaybackRequiresUserGesture = false
+```
+
+放弃这个检查，`play()` 什么时候调都放行。改这行要重编 APK（CI 里编译）。
+
+另一条路（没走）：让 APK 不再截按键，把原生 KeyEvent 直接 `dispatchKeyEvent`
+给 WebView，页面就能收到可信 keydown，手势自然成立，连上面那行都不用。
+代价是按键映射要从 APK 挪到网页侧（Android keycode → DOM `e.key`），
+且 `DPAD_CENTER` 在 WebView 里给不给 `e.key='Enter'` 还需要再验一次。
 
 ## 技术选型
 
