@@ -28,13 +28,16 @@ web-src/                  ← 仪表盘本体（Vue 2.7 + Vite）
     ├── components/AppList.vue
     └── apps/
         ├── index.js     应用注册表（加 app 就在这里加一项）
-        └── VideosApp.vue  视频 app：按文件夹选片 + 播放
+        ├── VideosApp.vue  视频 app：按文件夹选片 + 播放
+        ├── SlidingPuzzle.vue  华容道 app
+        └── PhotosApp.vue   照片 app：按文件夹看图
 dist/                    ← 构建产物（不入库），tools/serve.js 从这里发页面
 photos/                  ← 轮播照片（jpg/png/webp，按文件名排序播放）
 videos/                  ← 视频，按子文件夹分组（转码产物，不入库）
 tools/
 ├── serve.js           本地仪表盘服务器（零依赖）
 ├── weather.js         天气/空气质量抓取 + 缓存（零依赖）
+├── photos.js          照片浏览后端：目录列表 + 缩略图 + 大图（零依赖）
 ├── lunar.js           农历换算（来自 birthday 项目，算农历生日用）
 ├── transcode.js       视频转码：任意格式 → VP9/WebM
 ├── tvscreen.js        截电视屏幕（adb screencap → PNG）
@@ -105,6 +108,33 @@ GET /api/photos
 ```
 
 图片本身走 `GET /photos/<文件名>`。目录为空就只显示光晕，不显示照片层。
+
+## 照片浏览
+
+仪表盘里的「照片」app：把相册按文件夹一层层翻进去看图。
+
+- 数据源写死在前端常量 `web-src/src/apps/PhotosApp.vue` 的 `SOURCE`：
+  - `'local'` = 本仓库的 `photos/`
+  - `'smf'` = 分享机器上的 `G:/喵喵相册`（本机没挂 G 盘，经 share-my-file 的 HTTP 接口转发）
+
+  改 `SOURCE` 就换源，改完 `npm run build`。
+- **一层一层**：只列当前目录下的子文件夹和图片，不递归汇总；OK 进文件夹，返回退一层。
+- 只认图片后缀 jpg/jpeg/png/webp/gif/bmp，视频和 `.lnk` 一律忽略。
+- 缩略图按需加载（只给看得见的格子挂图）；OK 打开大图，左右翻页。
+
+后端在 `tools/photos.js`：
+
+```
+GET /api/pb/list?src=smf&dir=百日                      列一层
+   → { "dir": "百日", "dirs": [...], "files": [{"name","size"}] }
+GET /api/pb/thumb?src=smf&dir=百日&file=xxx.jpg        缩略图（长边 320）
+GET /api/pb/full?src=smf&dir=百日&file=xxx.jpg         大图（长边 1600）
+```
+
+- 路径只允许在源根目录下面（不许 `..`、不许绝对路径），文件名不许带分隔符，越界一律挡掉。
+- 缩略图/大图只存在服务器内存里（LRU 64MB），**不往磁盘写**——不复制私人照片进仓库。
+- smf 的大图用 ffmpeg 压（能直接读 HTTP 输入），ffmpeg 路径可用环境变量 `FFMPEG` 覆盖，
+  默认还会去 `C:/Users/Neko Gong/Documents/ffmpeg-*/bin/ffmpeg.exe` 找。
 
 ## 生日
 
@@ -187,10 +217,10 @@ adb install -r app-release.apk
 | 键 | 作用 |
 |---|---|
 | 下 | 从仪表盘进入应用列表 |
-| 左右 | 应用列表里选应用；视频里浏览时切文件夹栏 / 文件栏，播放时快退快进 10 秒 |
-| 上下 | 视频里浏览时选择；播放时调音量 |
-| OK | 打开应用；视频里浏览时确认（进文件夹 / 放片），播放时暂停 / 继续 |
-| 返回 | 逐层退出（播放 → 浏览 → 应用列表 → 仪表盘 → 退出 app） |
+| 左右 | 应用列表里选应用；视频里浏览时切文件夹栏 / 文件栏，播放时快退快进 10 秒；照片里浏览时在行内移动、看大图时翻页 |
+| 上下 | 视频里浏览时选择；播放时调音量；照片里浏览时跨行 |
+| OK | 打开应用；视频里浏览时确认（进文件夹 / 放片），播放时暂停 / 继续；照片里确认（进文件夹 / 看大图） |
+| 返回 | 逐层退出（播放 → 浏览 → 应用列表 → 仪表盘 → 退出 app；照片里是 大图 → 上层目录 → 退出 app） |
 | 菜单 | 重新连接服务器加载仪表盘 |
 
 网页和 APK 用的是同一套接口：APK 里由 `MainActivity` 把按键转成
@@ -210,6 +240,8 @@ adb install -r app-release.apk
 华容道 app：3×3 / 4×4 / 5×5 数字推盘。菜单左右选尺寸、OK 开始；游戏中方向键滑动方块
 （按的方向就是方块滑动的方向）、OK 重新开始、返回回菜单。每个尺寸记录最佳成绩
 （步数少优先，同部数比用时），存服务器 `saves/puzzle.json`。
+
+照片 app：见上面「照片浏览」。
 
 ## 存档接口
 
