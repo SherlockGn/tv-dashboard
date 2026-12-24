@@ -2,6 +2,7 @@ package com.example.tvdash
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
@@ -9,16 +10,26 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 
 /**
- * 壳工程：全屏 WebView 加载 assets 里的仪表盘，并把遥控器按键转发给网页。
- * 网页里通过 window.tvKey(name) / window.tvBack() 接收事件。
+ * 壳工程：全屏 WebView，从固定地址加载仪表盘，并把遥控器按键转发给网页。
+ *
+ * 地址在 res/values/config.xml 的 dashboard_url 里。
+ * APK 里不含任何仪表盘内容 —— 内容全在服务器上，改服务器即可更新，电视不用重装。
+ * 服务器连不上时显示一个内置的错误页，按遥控器【菜单键】重试。
  */
 class MainActivity : Activity() {
 
     private lateinit var webView: WebView
+    private var pageLoaded = false
+    private var errorShown = false
+
+    private val dashboardUrl: String
+        get() = getString(R.string.dashboard_url)
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,7 +39,6 @@ class MainActivity : Activity() {
         webView = WebView(this)
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
-        webView.settings.allowFileAccess = true
         webView.setBackgroundColor(0xFF0B1020.toInt())
         webView.isFocusable = true
         webView.isFocusableInTouchMode = true
@@ -37,16 +47,41 @@ class MainActivity : Activity() {
             WebView.setWebContentsDebuggingEnabled(true)
         }
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                pageLoaded = false
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
+                pageLoaded = true
                 // 告诉网页「你现在跑在 APK 里」，网页就不会再自己监听键盘事件
                 view.evaluateJavascript("window.__tvHost = true;", null)
                 view.requestFocus()
+            }
+
+            override fun onReceivedError(
+                view: WebView,
+                request: WebResourceRequest,
+                error: WebResourceError
+            ) {
+                if (request.isForMainFrame) {
+                    showErrorPage(view)
+                }
+            }
+
+            @Deprecated("API 23 以下走这个回调")
+            override fun onReceivedError(
+                view: WebView,
+                errorCode: Int,
+                description: String,
+                failingUrl: String
+            ) {
+                showErrorPage(webView)
             }
         }
 
         setContentView(webView)
         hideSystemUi()
-        webView.loadUrl("file:///android_asset/index.html")
+        loadRemote(webView)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -60,6 +95,10 @@ class MainActivity : Activity() {
             val keyCode = event.keyCode
             if (RemoteKey.isBack(keyCode)) {
                 handleBack()
+                return true
+            }
+            if (RemoteKey.isReload(keyCode)) {
+                loadRemote(webView)
                 return true
             }
             val name = RemoteKey.name(keyCode)
@@ -80,6 +119,47 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun loadRemote(view: WebView) {
+        errorShown = false
+        pageLoaded = false
+        view.loadUrl(dashboardUrl)
+        // 服务器接受了连接但迟迟不返回的情况（不会触发 onReceivedError）
+        view.postDelayed({
+            if (!pageLoaded && !errorShown) {
+                showErrorPage(view)
+            }
+        }, LOAD_TIMEOUT_MS)
+    }
+
+    /** 连不上服务器时显示内置的错误页。 */
+    private fun showErrorPage(view: WebView) {
+        if (errorShown) {
+            return
+        }
+        errorShown = true
+        view.loadDataWithBaseURL(null, errorPageHtml(), "text/html", "UTF-8", null)
+    }
+
+    private fun errorPageHtml(): String =
+        """
+        <!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>
+        html,body{height:100%;margin:0;background:#0b1020;color:#eef2ff;
+        font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;}
+        .wrap{height:100%;display:flex;flex-direction:column;align-items:center;
+        justify-content:center;gap:2.4vh;text-align:center;padding:0 6vw;}
+        h1{font-size:clamp(28px,3vw,64px);margin:0;font-weight:700;}
+        p{color:#8e9ac0;font-size:clamp(15px,1.4vw,32px);margin:0;}
+        code{color:#4f8cff;font-size:clamp(14px,1.3vw,30px);word-break:break-all;}
+        </style></head><body><div class="wrap">
+        <h1>连不上服务器</h1>
+        <p>仪表盘地址</p>
+        <code>$dashboardUrl</code>
+        <p>按遥控器【菜单键】重试</p>
+        </div></body></html>
+        """.trimIndent()
+
     private fun hideSystemUi() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(false)
@@ -98,5 +178,9 @@ class MainActivity : Activity() {
                     or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                 )
         }
+    }
+
+    private companion object {
+        const val LOAD_TIMEOUT_MS = 8000L
     }
 }

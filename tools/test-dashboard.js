@@ -16,11 +16,17 @@ function makeElement(id, attrs) {
         id,
         attrs: attrs || {},
         textContent: '',
+        className: '',
         hidden: false,
+        children: [],
         listeners: {},
         focus() {
             focusedElement = this;
             (this.listeners.focus || []).forEach((fn) => fn({ type: 'focus' }));
+        },
+        appendChild(child) {
+            this.children.push(child);
+            return child;
         },
         addEventListener(type, fn) {
             (this.listeners[type] = this.listeners[type] || []).push(fn);
@@ -54,21 +60,29 @@ const document = {
     querySelectorAll: (selector) => (selector === '.card' ? cards : []),
     addEventListener: (type, fn) => {
         docListeners[type] = fn;
-    }
+    },
+    createElement: (tag) => makeElement('created-' + tag),
+    body: makeElement('body')
 };
 
-const sandbox = {
-    document,
-    Date,
-    console,
-    setInterval: () => 0,
-    clearInterval: () => { }
-};
-sandbox.window = sandbox;
-vm.createContext(sandbox);
+const appJs = fs.readFileSync(path.join(__dirname, '..', 'web', 'app.js'), 'utf8');
 
-const appJs = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'assets', 'app.js'), 'utf8');
-vm.runInContext(appJs, sandbox, { filename: 'app.js' });
+/** 起一个装好 app.js 的沙箱。 */
+function createApp() {
+    const sandbox = {
+        document,
+        Date,
+        console,
+        setInterval: () => 0,
+        clearInterval: () => { }
+    };
+    sandbox.window = sandbox;
+    vm.createContext(sandbox);
+    vm.runInContext(appJs, sandbox, { filename: 'app.js' });
+    return sandbox;
+}
+
+const sandbox = createApp();
 
 const tests = [];
 function test(name, fn) {

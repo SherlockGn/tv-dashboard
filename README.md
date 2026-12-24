@@ -1,72 +1,99 @@
 # TV Dashboard
 
-装到智能电视上的仪表盘。**同一份代码，两种形态**：
+装到智能电视上的仪表盘。**APK 里不含任何仪表盘内容**，只负责显示：
 
-- **APK**：WebView 壳 + assets 里的仪表盘，直接装到电视桌面
-- **网页版**：浏览器直接打开 `app/src/main/assets/index.html`（改样式时秒级预览，不用编译）
+- **APK**（`app/`）：全屏 WebView 壳，去固定地址加载仪表盘
+- **仪表盘**（`web/`）：纯 HTML/CSS/JS，由本机 `node tools/serve.js` 发出去
+- **改内容不用重编 APK**：改完 `web/` 里的文件，电视上按【菜单键】重新加载即可
 
 ## 目录
 
 ```
-app/src/main/
-├── assets/            ← 仪表盘本体（index.html / style.css / app.js）
-├── java/.../
-│   ├── MainActivity.kt   全屏 WebView 壳 + 遥控器按键转发
-│   └── RemoteKey.kt      按键映射（纯 Kotlin，可单测）
-└── res/                图标、TV 启动横幅
+app/                     ← 只有 APK 壳，不含仪表盘内容
+└── src/main/
+    ├── java/.../
+    │   ├── MainActivity.kt   全屏 WebView + 遥控器按键转发 + 错误页
+    │   └── RemoteKey.kt      按键映射（纯 Kotlin，可单测）
+    └── res/
+        ├── values/config.xml ← dashboard_url：服务器地址，改这里要重编 APK
+        └── ...               图标、TV 启动横幅
+web/                     ← 仪表盘本体（唯一一份）
+├── dash.html
+├── style.css
+└── app.js
 tools/
+├── serve.js           本地仪表盘服务器（零依赖）
 ├── gen-icons.js       生成图标/横幅的 PNG（零依赖）
-└── test-dashboard.js  仪表盘逻辑测试（零依赖，Node + DOM stub）
-.github/workflows/ci.yml
+├── test-dashboard.js  仪表盘逻辑测试（零依赖，Node + DOM stub）
+└── ci-watch.js        监控 GitHub Actions 运行
+.github/workflows/
+├── ci.yml             测试 + 编译 + 上传 artifact
+└── release.yml        推 tag 即发布 release，并清理旧 release
 ```
 
-## 本地开发
+## 开发流程
 
-仪表盘改起来不需要 Android 环境：
+**1. 起服务器**
 
 ```bash
-node tools/test-dashboard.js          # 跑逻辑测试
-# 浏览器打开 app/src/main/assets/index.html 预览
+node tools/serve.js          # 默认 0.0.0.0:8000
+node tools/serve.js 9000     # 换端口
 ```
 
-改完样式想看效果，可以用 Edge 无头模式截图：
+输出里的局域网地址就是电视要访问的地址。
+
+**2. 改仪表盘**
+
+改 `web/` 里的 `dash.html` / `style.css` / `app.js`，浏览器直接开
+<http://laptop.local-ip.sh:8000/dash.html> 预览，电视上按【菜单键】重载。
+
+**3. 跑测试**
 
 ```bash
-"/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" \
-  --headless=new --disable-gpu --window-size=1920,1080 \
-  --screenshot=/tmp/dash.png \
-  "file:///$(pwd)/app/src/main/assets/index.html"
+node tools/test-dashboard.js   # 仪表盘逻辑（10 个用例）
 ```
 
-## 编译 APK
+Kotlin 单测由 CI 跑（本机没 JDK）。
 
-本机没有 JDK/Android SDK，所以编译走 GitHub Actions：
+## 服务器地址
 
-1. 在 GitHub 上新建一个空仓库
-2. 把本目录推上去：
+改 `app/src/main/res/values/config.xml`：
+
+```xml
+<string name="dashboard_url" translatable="false">http://laptop.local-ip.sh:8000/dash.html</string>
+```
+
+改这个要重新编译 APK。目前用 http + 8000 端口：443 端口被本机的 Steam++ 加速器占着，
+而自签证书电视也不认。域名 `laptop.local-ip.sh` 在局域网 DNS 里解析到本机，电视用同一个
+路由器就能解析。
+
+## 连不上服务器
+
+APK 里没有仪表盘内容可退回，所以服务器不通时会显示一个内置的错误页（写着地址和重试提示）。
+按遥控器【菜单键】会重新连接服务器。
+
+## 编译与发布
+
+本机没有 JDK/Android SDK，编译走 GitHub Actions：
 
 ```bash
-git remote add origin https://github.com/<你的账号>/TVDash.git
-git push -u origin main
+git push                                  # 跑 CI，artifact 里有 APK
+git tag v0.2.0 && git push origin v0.2.0 # 跑 Release，建 release 并上传 APK
 ```
 
-3. Actions 页签跑 `CI`，跑完在 artifact 里下载 `apk`（含 debug 和 release 两个包）
-
-CI 做的事：仪表盘逻辑测试 → Kotlin 单元测试 → 编译 debug/release APK → 上传 artifact。
+Release workflow 会**删掉除当前版本外的所有 release**（连同它们的 tag），只留最新一个。
 
 ## 装到电视
 
-需要 adb（电视端开「USB 调试」，或者用无线调试）：
+需要 adb（电视端开「USB 调试」）：
 
 ```bash
 adb connect <电视IP>:5555
-adb install -r app-debug.apk
+adb install -r app-release.apk
 ```
 
-装完在电视桌面（Android TV 上是电视启动器那一行）就能看到 "TV Dashboard"。
-
-> release 包用的是 debug 签名（为了免去配置签名就能侧载）。CI 缓存了 `~/.android/debug.keystore`，
-> 所以每次构建出来的 APK 签名一致，可以在电视上直接覆盖升级。
+> release 包用 debug key 签名。CI 缓存了 `~/.android/debug.keystore`，
+> 所以每次构建的 APK 签名一致，可以在电视上直接覆盖升级。
 
 ## 遥控器操作
 
@@ -75,6 +102,7 @@ adb install -r app-debug.apk
 | ← → | 切换卡片 |
 | OK / Enter | 打开卡片详情 |
 | 返回 | 关闭详情（没详情时退出 app） |
+| 菜单 | 重新连接服务器加载仪表盘 |
 
 网页和 APK 用的是同一套逻辑：APK 里由 `MainActivity` 把按键转成 `window.tvKey(name)`，
 浏览器里由 `app.js` 自己监听键盘。

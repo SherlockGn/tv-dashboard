@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      仪表盘地址：改成你自己的服务器地址即可。
+      目前指向本机的开发服务器（node tools/serve.js）。
+      换了地址需要重新编译 APK；改了仪表盘内容则不用 —— 电视刷新就能拿到新的。
+    -->
+    <string name="dashboard_url" translatable="false">http://laptop.local-ip.sh:8000/dash.html</string>
+</resources>

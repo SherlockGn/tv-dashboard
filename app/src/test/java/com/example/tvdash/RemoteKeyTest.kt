@@ -41,6 +41,13 @@ class RemoteKeyTest {
     }
 
     @Test
+    fun menuKeyTriggersReload() {
+        assertTrue(RemoteKey.isReload(RemoteKey.KEY_MENU))
+        assertFalse(RemoteKey.isReload(RemoteKey.KEY_DPAD_CENTER))
+        assertFalse(RemoteKey.isReload(RemoteKey.KEY_BACK))
+    }
+
+    @Test
     fun keyCodesMatchAndroidKeyEvent() {
         // android.view.KeyEvent 的官方数值，WebView 侧按这些值分派
         assertEquals(4, RemoteKey.KEY_BACK)

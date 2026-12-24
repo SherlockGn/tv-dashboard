@@ -18,6 +18,7 @@ object RemoteKey {
     const val KEY_DPAD_CENTER = 23
     const val KEY_SPACE = 62
     const val KEY_ENTER = 66
+    const val KEY_MENU = 82
     const val KEY_MEDIA_PLAY_PAUSE = 85
 
     const val UP = "UP"
@@ -39,4 +40,7 @@ object RemoteKey {
     }
 
     fun isBack(keyCode: Int): Boolean = keyCode == KEY_BACK
+
+    /** 遥控器菜单键：重新连接服务器加载仪表盘。 */
+    fun isReload(keyCode: Int): Boolean = keyCode == KEY_MENU
 }
