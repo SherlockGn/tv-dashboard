@@ -134,7 +134,7 @@
 
         var range = '--';
         if (d.tempMax !== null && d.tempMax !== undefined && d.tempMin !== null && d.tempMin !== undefined) {
-            range = '最高 ' + num(d.tempMax, 1) + '° · 最低 ' + num(d.tempMin, 1) + '°';
+            range = '最高 ' + num(d.tempMax, 1) + '°C · 最低 ' + num(d.tempMin, 1) + '°C';
         }
         setText('trange', range);
 
