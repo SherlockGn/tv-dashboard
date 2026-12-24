@@ -7,17 +7,16 @@
  *
  * 接口（都带 ?src=local|smf）：
  *   GET /api/pb/list?src=&dir=              列一层：{ dirs:[{name}], files:[{name,size}] }
- *   GET /api/pb/thumb?src=&dir=&file=       缩略图（本地 ffmpeg 压，smf 转发 /api/thumb）
+ *   GET /api/pb/thumb?src=&dir=&file=       缩略图（smf 转发 /api/thumb，缩略图由 smf 生成和缓存）
  *   GET /api/pb/full?src=&dir=&file=        大图（原图，不压缩）
  *
  * 只处理图片后缀（jpg/jpeg/png/webp/gif/bmp）；视频和 .lnk 一律忽略。
  * 路径只允许在根目录下面（不许 ..、不许绝对路径），文件名不许带分隔符。
- * 缩略图/大图只存在内存里（LRU），不往磁盘写——不复制用户的私人照片。
+ * 这层是纯转发：不缓存、不压缩、不往磁盘写——不复制用户的私人照片。
  */
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
-const { spawn } = require('child_process');
 
 const SMF_BASE = process.env.SMF_BASE || 'http://share-my-file.com:9007';
 const LOCAL_ROOT = path.join(__dirname, '..', 'photos');
@@ -25,47 +24,11 @@ const SMF_ROOT = 'G:/喵喵相册';
 
 const IMG_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'];
 const THUMB_SIZE = 320;        // 缩略图长边（smf 的 /api/thumb 上限 512）
-const CACHE_MAX = 64 * 1024 * 1024;
 
 const SOURCES = {
     local: { kind: 'local', root: LOCAL_ROOT },
     smf: { kind: 'smf', root: SMF_ROOT }
 };
-
-/* ffmpeg：优先环境变量，其次 PATH，最后用已知的安装位置（pm2 的环境里 PATH 可能没它） */
-const FFMPEG_CANDIDATES = [
-    process.env.FFMPEG,
-    'ffmpeg',
-    'C:/Users/Neko Gong/Documents/ffmpeg-2026-05-06-git-f2e5eff3ff-full_build/bin/ffmpeg.exe'
-].filter(Boolean);
-
-/* ---------- 内存缓存（LRU，按字节数算） ---------- */
-const cache = new Map();
-let cacheBytes = 0;
-
-function cacheGet(key) {
-    if (!cache.has(key)) {
-        return null;
-    }
-    const hit = cache.get(key);
-    cache.delete(key);
-    cache.set(key, hit);
-    return hit;
-}
-
-function cachePut(key, value) {
-    if (cache.has(key)) {
-        cacheBytes -= cache.get(key).buf.length;
-        cache.delete(key);
-    }
-    cache.set(key, value);
-    cacheBytes += value.buf.length;
-    while (cacheBytes > CACHE_MAX && cache.size > 1) {
-        const oldest = cache.keys().next().value;
-        cacheBytes -= cache.get(oldest).buf.length;
-        cache.delete(oldest);
-    }
-}
 
 /* ---------- 路径校验 ---------- */
 
@@ -104,18 +67,12 @@ function isImage(name) {
 
 /* ---------- HTTP ---------- */
 
-function httpGet(url, binary) {
+function httpGet(url) {
     return new Promise((resolve, reject) => {
         const req = http.get(url, (res) => {
             if (res.statusCode !== 200) {
                 res.resume();
                 reject(new Error('HTTP ' + res.statusCode + ' ' + url));
-                return;
-            }
-            if (binary) {
-                const chunks = [];
-                res.on('data', (c) => chunks.push(c));
-                res.on('end', () => resolve(Buffer.concat(chunks)));
                 return;
             }
             let body = '';
@@ -132,62 +89,6 @@ function httpGet(url, binary) {
         req.on('error', reject);
         req.setTimeout(20000, () => { req.destroy(new Error('请求超时：' + url)); });
     });
-}
-
-/* ---------- ffmpeg ---------- */
-
-function runFfmpeg(args) {
-    return new Promise((resolve, reject) => {
-        let lastErr = null;
-        let i = 0;
-
-        function attempt() {
-            if (i >= FFMPEG_CANDIDATES.length) {
-                reject(lastErr || new Error('找不到 ffmpeg'));
-                return;
-            }
-            const bin = FFMPEG_CANDIDATES[i++];
-            const p = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-            const out = [];
-            let err = '';
-            let settled = false;
-
-            p.stdout.on('data', (c) => out.push(c));
-            p.stderr.on('data', (c) => { err += c.toString(); });
-            p.on('error', (e) => {
-                if (settled) { return; }
-                settled = true;
-                lastErr = e;
-                attempt();
-            });
-            p.on('close', (code) => {
-                if (settled) { return; }
-                settled = true;
-                if (code === 0) {
-                    resolve(Buffer.concat(out));
-                } else {
-                    lastErr = new Error('ffmpeg 退出码 ' + code + '：' + err.split('\n').slice(-3).join(' '));
-                    attempt();
-                }
-            });
-        }
-
-        attempt();
-    });
-}
-
-/** 压成 jpeg。src 可以是本地路径，也可以是 http 地址。 */
-function resizeToJpeg(src, long) {
-    const args = [
-        '-hide_banner', '-loglevel', 'error',
-        '-protocol_whitelist', 'file,http,https,tcp,tls,crypto',
-        '-i', src,
-        '-vf', 'scale=' + long + ':' + long + ':force_original_aspect_ratio=decrease',
-        '-frames:v', '1',
-        '-f', 'image2pipe', '-vcodec', 'mjpeg', '-q:v', '4',
-        'pipe:1'
-    ];
-    return runFfmpeg(args);
 }
 
 /* ---------- share-my-file 路径 ---------- */
@@ -245,7 +146,7 @@ async function listSmf(rel) {
     const url = SMF_BASE + '/api/files/' + smfEncode(smfAbs(rel, ''));
     let data;
     try {
-        data = await httpGet(url, false);
+        data = await httpGet(url);
     } catch (err) {
         return null;
     }
@@ -272,26 +173,19 @@ async function listSmf(rel) {
 
 async function getThumb(src, rel, name) {
     const kind = SOURCES[src].kind;
-    const key = 'thumb|' + src + '|' + rel + '|' + name;
-    const hit = cacheGet(key);
-    if (hit) {
-        return hit;
-    }
     if (kind === 'local') {
         const file = path.resolve(LOCAL_ROOT, rel, name);
         if (file.indexOf(LOCAL_ROOT + path.sep) !== 0) {
             return null;
         }
-        const buf = await resizeToJpeg(file, THUMB_SIZE);
-        const value = { buf: buf, type: 'image/jpeg' };
-        cachePut(key, value);
-        return value;
+        const st = fs.statSync(file);
+        return { file: file, size: st.size, type: mimeOf(name) };
     }
-    const url = SMF_BASE + '/api/thumb/' + smfEncode(smfAbs(rel, name)) + '?size=' + THUMB_SIZE;
-    const buf = await httpGet(url, true);
-    const value = { buf: buf, type: 'image/png' };
-    cachePut(key, value);
-    return value;
+    /* smf：缩略图由 smf 自己生成、自己缓存，这层只转发 */
+    return {
+        url: SMF_BASE + '/api/thumb/' + smfEncode(smfAbs(rel, name)) + '?size=' + THUMB_SIZE,
+        type: 'image/png'
+    };
 }
 
 async function getFull(src, rel, name) {
@@ -371,8 +265,19 @@ function sendFileRange(req, res, file, type) {
     fs.createReadStream(file).pipe(res);
 }
 
+/** 一张图三种来路：本地文件 / 远端转发 / 已经在内存里。 */
+function sendImage(req, res, v) {
+    if (v.file) {
+        sendFileRange(req, res, v.file, v.type);
+    } else if (v.url) {
+        sendRemoteRange(req, res, v.url, v.type);
+    } else {
+        sendBuf(res, v.buf, v.type, true);
+    }
+}
+
 /**
- * 远端（share-my-file）的原图直接转发给电视：透传 Range，不压缩也不落盘。
+ * 远端（share-my-file）的图直接转发给电视：透传 Range，不压缩也不落盘。
  */
 function sendRemoteRange(req, res, url, type) {
     const headers = {};
@@ -387,7 +292,7 @@ function sendRemoteRange(req, res, url, type) {
             return;
         }
         const out = {
-            'Content-Type': type,
+            'Content-Type': up.headers['content-type'] || type,
             'Accept-Ranges': 'bytes',
             'Cache-Control': 'private, max-age=86400'
         };
@@ -456,30 +361,14 @@ async function handle(req, res, action, query) {
     }
 
     try {
-        if (action === 'thumb') {
-            const v = await getThumb(src, rel, name);
+        if (action === 'thumb' || action === 'full') {
+            const v = action === 'thumb' ? await getThumb(src, rel, name) : await getFull(src, rel, name);
             if (!v) {
                 res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
                 res.end('404');
                 return;
             }
-            sendBuf(res, v.buf, v.type, true);
-            return;
-        }
-        if (action === 'full') {
-            const v = await getFull(src, rel, name);
-            if (!v) {
-                res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-                res.end('404');
-                return;
-            }
-            if (v.file) {
-                sendFileRange(req, res, v.file, v.type);
-            } else if (v.url) {
-                sendRemoteRange(req, res, v.url, v.type);
-            } else {
-                sendBuf(res, v.buf, v.type, true);
-            }
+            sendImage(req, res, v);
             return;
         }
     } catch (err) {
