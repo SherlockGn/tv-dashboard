@@ -1,0 +1,97 @@
+name: Release
+
+# 推 v* 标签即发布：编译 APK → 删掉旧 release → 建新 release 并上传 APK
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '要发布的版本号（例如 v0.2.0）。留空则用当前分支名'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # ---- 网页仪表盘逻辑测试 ----
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node tools/test-dashboard.js
+
+      # ---- 编译 APK ----
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # 缓存 debug keystore，保证 APK 签名稳定、能在电视上覆盖升级
+      - name: 缓存 debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android
+          key: android-debug-keystore-${{ runner.os }}
+
+      - name: 单元测试 + 编译
+        run: ./gradlew --no-daemon test assembleDebug assembleRelease
+
+      # ---- 发布 ----
+      - name: 创建 Release 并清理旧 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ github.event.inputs.version || github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          cat > notes.md <<'EOF'
+          智能电视仪表盘。
+
+          - 全屏 WebView 壳 + 纯 HTML/CSS/JS 仪表盘，同一份代码也能用浏览器直接打开
+          - 遥控器：← → 切换卡片，OK 打开详情，返回关闭
+
+          安装（电视需开 USB 调试）：
+
+          ```bash
+          adb install -r app-release.apk
+          ```
+
+          > release 包使用 debug key 签名，仅供侧载测试。
+          EOF
+
+          echo "=== 当前版本: $VERSION ==="
+
+          # 1) 删掉除当前版本外的所有 release（连同它们的 tag）
+          echo "=== 清理旧 release ==="
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | while read -r old; do
+            [ -z "$old" ] && continue
+            if [ "$old" != "$VERSION" ]; then
+              echo "  删除 $old"
+              gh release delete "$old" --yes --cleanup-tag
+            fi
+          done
+
+          # 2) 当前版本如果已经有 release（旧资产/空壳），先删掉重建，保证附件是这次构建的
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "=== 重建 $VERSION ==="
+            gh release delete "$VERSION" --yes
+          fi
+
+          # 3) 创建并上传 APK
+          echo "=== 创建 $VERSION ==="
+          gh release create "$VERSION" \
+            --title "TV Dashboard $VERSION" \
+            --notes-file notes.md \
+            app/build/outputs/apk/release/app-release.apk \
+            app/build/outputs/apk/debug/app-debug.apk
+
+          gh release view "$VERSION"
