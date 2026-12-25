@@ -15,6 +15,7 @@ const os = require('os');
 const vm = require('vm');
 const weather = require('./weather');
 const photos = require('./photos');
+const gomoku = require('./gomoku');
 
 const ROOT = path.join(__dirname, '..', 'dist'); // Vue 构建产物（web-src/ → npm run build）
 const PHOTOS = path.join(__dirname, '..', 'photos');
@@ -362,6 +363,12 @@ const server = http.createServer((req, res) => {
             return;
         }
         sendFileRange(req, res, file, MIME[path.extname(file).toLowerCase()] || 'application/octet-stream');
+        return;
+    }
+
+    // 五子棋 AI：POST /api/gomoku/move（无状态，前端带完整棋局）
+    if (urlPath === '/api/gomoku/move') {
+        gomoku.handle(req, res, sendJson);
         return;
     }
 

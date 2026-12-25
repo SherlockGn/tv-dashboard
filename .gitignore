@@ -37,3 +37,6 @@ anniversaries.json
 
 # app 存档（本地运行时数据，不入库）
 saves/
+
+# 五子棋引擎 Rapfi（GPL-3.0 二进制，不入库）
+/rapfi/

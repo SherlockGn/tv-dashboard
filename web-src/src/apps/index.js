@@ -6,6 +6,7 @@ import SnakeApp from './SnakeApp.vue';
 import MinesweeperApp from './MinesweeperApp.vue';
 import G2048App from './G2048App.vue';
 import MemoryApp from './MemoryApp.vue';
+import GomokuApp from './GomokuApp.vue';
 
 /* 应用注册表：加一个 app 就在这加一项。
  * 每项：{ id, name, icon(内联 SVG 字符串), component }
@@ -86,5 +87,17 @@ export const APPS = [
             '<rect x="20" y="8" width="22" height="26" rx="3" stroke="currentColor" stroke-width="2.4"/>' +
             '<path d="M31 15l6 6-6 6-6-6z" fill="currentColor"/></svg>',
         component: MemoryApp
+    },
+    {
+        id: 'gomoku',
+        name: '五子棋',
+        icon: '<svg viewBox="0 0 48 48" fill="none">' +
+            '<path d="M6 14h36M6 24h36M6 34h36M14 6v36M24 6v36M34 6v36" stroke="currentColor" stroke-width="1.4" opacity="0.45"/>' +
+            '<circle cx="14" cy="24" r="4.6" fill="currentColor"/>' +
+            '<circle cx="24" cy="24" r="4.6" stroke="currentColor" stroke-width="2.2"/>' +
+            '<circle cx="24" cy="14" r="4.6" fill="currentColor"/>' +
+            '<circle cx="34" cy="24" r="4.6" stroke="currentColor" stroke-width="2.2"/>' +
+            '<circle cx="34" cy="14" r="4.6" fill="currentColor"/></svg>',
+        component: GomokuApp
     }
 ];
