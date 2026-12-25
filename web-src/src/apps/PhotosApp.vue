@@ -355,9 +355,9 @@ export default {
 .ph-thumb {
     width: 100%;
     height: 12.4vw;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid var(--hairline);
-    border-radius: 0.5vw;
+    background: transparent;
+    border: none;
+    border-radius: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -365,8 +365,7 @@ export default {
 }
 
 .ph-cell.sel .ph-thumb {
-    border-color: var(--accent);
-    background: rgba(57, 135, 229, 0.18);
+    box-shadow: 0 0 0 2px var(--accent);
 }
 
 .ph-cell.sel .ph-name {
