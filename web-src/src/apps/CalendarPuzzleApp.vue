@@ -20,8 +20,8 @@
                     </div>
                     <!-- 拼图块：在棋盘上的才画出来 -->
                     <div v-for="(b, i) in blocks" v-show="b.show" :key="'b' + i" class="cp-piece"
-                         :class="{ held: focus === 'board' && i === cur, bad: b.bad }" :style="blockStyle(b)">
-                        <span v-for="(px, j) in b.pix" :key="j" class="cp-bcell"
+                         :class="{ held: focus === 'board' && i === cur }" :style="blockStyle(b)">
+                        <span v-for="(px, j) in b.pix" :key="j" class="cp-bcell" :class="{ err: px.err }"
                               :style="{ left: px.left, top: px.top, width: cell + 'px', height: cell + 'px', background: b.color }"></span>
                     </div>
                 </div>
@@ -125,6 +125,10 @@ export default {
                 return ok + ' 再玩一次 · 返回退出';
             }
             if (this.focus === 'board') {
+                const b = this.blocks[this.cur];
+                if (b && Object.keys(this.overlapSet(b, this.cur)).length) {
+                    return '红格重叠了 · 方向键挪开 · ' + ok + ' 放好';
+                }
                 return '方向键移动 · ' + ok + ' 放好';
             }
             if (this.used[this.cur]) {
@@ -255,10 +259,19 @@ export default {
             });
             return s;
         },
-        /* 这块现在占的格子有没有问题：
-         * 不能出界，也不能压到别的在棋盘上的块（自己除外）。 */
-        pieceValid(b, idx) {
+        /* 这块占的格子有没有出界（不在棋盘的可放格里） */
+        inBoard(b) {
             const set = this.boardSet();
+            const occ = this.occupied(b);
+            for (let i = 0; i < occ.length; i++) {
+                if (!set[occ[i][0] + ',' + occ[i][1]]) {
+                    return false;
+                }
+            }
+            return true;
+        },
+        /* 这块和别的在棋盘上的块相交的格子（key → true） */
+        overlapSet(b, idx) {
             const others = {};
             this.blocks.forEach((o, i) => {
                 if (i === idx || !this.used[i]) {
@@ -268,14 +281,19 @@ export default {
                     others[c[0] + ',' + c[1]] = true;
                 });
             });
-            const occ = this.occupied(b);
-            for (let i = 0; i < occ.length; i++) {
-                const k = occ[i][0] + ',' + occ[i][1];
-                if (!set[k] || others[k]) {
-                    return false;
+            const out = {};
+            this.occupied(b).forEach((c) => {
+                const k = c[0] + ',' + c[1];
+                if (others[k]) {
+                    out[k] = true;
                 }
-            }
-            return true;
+            });
+            return out;
+        },
+        /* 这块能不能“放好”：不出界、也不和别的块相交。
+         * 移动的时候允许相交（红格提示），这样块能穿过别的块挪过去。 */
+        pieceValid(b, idx) {
+            return this.inBoard(b) && Object.keys(this.overlapSet(b, idx)).length === 0;
         },
         /* 把手里这块挪到能放下的位置（从当前位置螺旋搜索） */
         fitPiece(idx) {
@@ -303,7 +321,6 @@ export default {
         refresh() {
             const self = this;
             this.blocks.forEach((b, i) => {
-                b.bad = (this.focus === 'board' && i === this.cur) ? !this.pieceValid(b, i) : false;
                 /* 在棋盘上的才画在盘上，还在等待区的只在右边自己的格子里显示 */
                 b.show = !!this.used[i];
                 /* 每块的格子在棋盘上的像素位置（相对棋盘原点） */
@@ -312,9 +329,12 @@ export default {
                 const ys = cells.map((c) => c[1]);
                 const minX = b.x + Math.min.apply(null, xs);
                 const minY = b.y + Math.min.apply(null, ys);
+                /* 和别的块相交的格子标成错误（红格） */
+                const errs = this.used[i] ? this.overlapSet(b, i) : {};
                 b.pix = cells.map((c) => ({
                     left: (b.x + c[0] - minX) * this.cell + 'px',
-                    top: (b.y + c[1] - minY) * this.cell + 'px'
+                    top: (b.y + c[1] - minY) * this.cell + 'px',
+                    err: !!errs[(b.x + c[0]) + ',' + (b.y + c[1])]
                 }));
                 b.left = minX * this.cell;
                 b.top = minY * this.cell;
@@ -463,7 +483,7 @@ export default {
             }
             return true;
         },
-        /* 移动棋盘上的这块 */
+        /* 移动棋盘上的这块：允许和别的块相交（相交的格子标红），但不能移出棋盘 */
         moveHeld(name) {
             const b = this.blocks[this.cur];
             const dx = name === 'LEFT' ? -1 : name === 'RIGHT' ? 1 : 0;
@@ -472,13 +492,15 @@ export default {
             const oy = b.y;
             b.x += dx;
             b.y += dy;
-            if (!this.pieceValid(b, this.cur)) {
+            if (!this.inBoard(b)) {
                 b.x = ox;
                 b.y = oy;
             }
             this.refresh();
         },
-        /* 等待区里 ← 旋转 / → 翻转（在棋盘上的块也能原地转，转不开就还原） */
+        /* 等待区里 ← 旋转 / → 翻转。
+         * 在棋盘上的块也原地转：转出界了就近挪回棋盘里，挪不回去就还原；
+         * 只是和别的块相交的话保留，红格提示。 */
         transformFocused(kind) {
             const b = this.blocks[this.cur];
             const onBoard = !!this.used[this.cur];
@@ -491,7 +513,7 @@ export default {
             } else {
                 b.flip = !b.flip;
             }
-            if (onBoard && !this.pieceValid(b, this.cur) && !this.fitPiece(this.cur)) {
+            if (onBoard && !this.inBoard(b) && !this.fitPiece(this.cur)) {
                 b.rot = oldRot;
                 b.flip = oldFlip;
                 b.x = oldX;
@@ -516,11 +538,12 @@ export default {
             this.focus = 'board';
             this.refresh();
         },
-        /* 棋盘上按 OK：放好，光标回到等待区（自动停在下一块还在等待区的块上） */
+        /* 棋盘上按 OK：放好，光标回到等待区（自动停在下一块还在等待区的块上）。
+         * 有红格（和别的块相交）时不让放好，先挪开。 */
         putDown() {
             const i = this.cur;
             if (!this.pieceValid(this.blocks[i], i)) {
-                this.flash('这里放不下');
+                this.flash('红格重叠了，挪开再放好');
                 return;
             }
             let next = i;
@@ -683,8 +706,10 @@ export default {
     box-shadow: 0 0 0 2px var(--accent);
 }
 
-.cp-piece.bad .cp-bcell {
-    box-shadow: 0 0 0 2px #e0605a;
+/* 和别的块相交的格子：整格蒙一层红，再描红边 */
+.cp-piece .cp-bcell.err {
+    opacity: 1;
+    box-shadow: inset 0 0 0 100px rgba(224, 96, 90, 0.6), 0 0 0 2px #e0605a;
 }
 
 /* 右侧等待区：一列 10 格，每个形状一格 */
