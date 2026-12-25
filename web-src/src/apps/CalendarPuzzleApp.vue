@@ -10,17 +10,19 @@
 
         <div class="cp-main">
             <!-- 棋盘 -->
-            <div class="cp-board" :style="boardStyle">
-                <div v-for="(c, i) in board.cells" :key="'c' + i" class="cp-cell"
-                     :class="[c.kind, { open: isOpen(c) }]"
-                     :style="{ left: c.x * cell + 'px', top: c.y * cell + 'px', width: cell + 'px', height: cell + 'px' }">
-                    <span class="cp-lab">{{ c.label }}</span>
-                </div>
-                <!-- 拼图块 -->
-                <div v-for="(b, i) in blocks" :key="'b' + i" class="cp-piece"
-                     :class="{ held: i === sel, bad: b.bad }" :style="blockStyle(b)">
-                    <span v-for="(px, j) in b.pix" :key="j" class="cp-bcell"
-                          :style="{ left: px.left, top: px.top, width: cell + 'px', height: cell + 'px', background: b.color }"></span>
+            <div class="cp-boardwrap">
+                <div class="cp-board" :style="boardStyle">
+                    <div v-for="(c, i) in board.cells" :key="'c' + i" class="cp-cell"
+                         :class="[c.kind, { open: isOpen(c) }]"
+                         :style="{ left: c.x * cell + 'px', top: c.y * cell + 'px', width: cell + 'px', height: cell + 'px' }">
+                        <span class="cp-lab">{{ c.label }}</span>
+                    </div>
+                    <!-- 拼图块：只有手上的和已放好的画在盘上 -->
+                    <div v-for="(b, i) in blocks" v-show="b.show" :key="'b' + i" class="cp-piece"
+                         :class="{ held: i === sel, bad: b.bad }" :style="blockStyle(b)">
+                        <span v-for="(px, j) in b.pix" :key="j" class="cp-bcell"
+                              :style="{ left: px.left, top: px.top, width: cell + 'px', height: cell + 'px', background: b.color }"></span>
+                    </div>
                 </div>
             </div>
 
@@ -28,10 +30,15 @@
             <div class="cp-tray">
                 <div v-for="(p, i) in pieces" :key="p.id" class="cp-chip"
                      :class="{ sel: i === sel, done: used[i] }">
+                    <span class="cp-mini" :style="miniStyle(i)">
+                        <span v-for="(c, j) in miniCells(i)" :key="j" class="cp-mcell"
+                              :style="{ left: c[0] * miniPx(i) + 'px', top: c[1] * miniPx(i) + 'px',
+                                        width: miniPx(i) + 'px', height: miniPx(i) + 'px', background: p.color }"></span>
+                    </span>
                     <span class="cp-chip-name">{{ p.name }}</span>
-                    <span class="cp-chip-state">{{ used[i] ? '已放' : '待放' }}</span>
+                    <span class="cp-chip-state">{{ used[i] ? '已放' : (i === sel ? '手上' : '待放') }}</span>
                 </div>
-                <div class="cp-note">今天只留两格空着：<b>{{ openNames }}</b></div>
+                <div class="cp-note">今天只留三格空着：<b>{{ openNames }}</b></div>
             </div>
         </div>
 
@@ -46,10 +53,10 @@
 </template>
 
 <script>
-/* 日历拼图：把 8 块多连骨牌铺在日历棋盘上，
- * 只留下「今天所在的月份格」和「今天所在的日期格」空着。
+/* 日历拼图：把 10 块多连骨牌铺在日历棋盘上，
+ * 只留下「今天所在的月份格」「今天所在的日期格」「今天所在的星期格」空着。
  *
- * 每天的题目一样（棋盘固定、只换留空的两格），同一个日期可以反复玩。
+ * 每天的题目一样（棋盘固定、只换留空的三格），同一个日期可以反复玩。
  * 连续完成天数存服务器：GET/POST /api/save/calendar。
  *
  * 遥控器：方向键移动手里的拼图 · OK 旋转 · 长按 OK 翻转 · 播放键换下一块 · 返回退出
@@ -57,7 +64,7 @@
 import { BOARD, PIECES } from './calendarPuzzleLayout.mjs';
 
 const APP_KEY = 'calendar';
-const NAMES = ['1', '2', '3', '4', '5', '6', '7', '8'];
+const WEEK_NAMES = ['日', '一', '二', '三', '四', '五', '六'];
 
 export default {
     name: 'CalendarPuzzleApp',
@@ -69,10 +76,12 @@ export default {
             used: [],            // 每块是否已放下
             sel: 0,              // 手里拿着第几块
             cell: 30,            // 一格多少像素
+            mini: 9,             // 清单里缩略图的一格多少像素
             done: false,
             streak: 0,
             best: 0,
             today: '',
+            weekday: 0,          // 0 = 周日
             lastDate: '',
             mock: ''
         };
@@ -83,7 +92,7 @@ export default {
                 return '';
             }
             const d = this.today.split('-');
-            return Number(d[1]) + '月' + Number(d[2]) + '日';
+            return Number(d[1]) + '月' + Number(d[2]) + '日 星期' + WEEK_NAMES[this.weekday];
         },
         openNames() {
             const names = [];
@@ -102,7 +111,11 @@ export default {
         },
         hint() {
             if (this.done) {
-                return 'OK 再玩一次 · 返回退出';
+                return window.__tvHost ? 'OK 再玩一次 · 返回退出' : '回车再玩一次 · Esc 退出';
+            }
+            if (!window.__tvHost) {
+                /* 电脑上用键盘 */
+                return '方向键移动 · 回车旋转 · 按住回车翻转 · P 换块 · Esc 退出';
             }
             return '方向键移动 · OK 旋转 · 长按 OK 翻转 · 播放键换块 · 返回退出';
         }
@@ -110,6 +123,7 @@ export default {
     mounted() {
         this.mock = this.readMock();
         this.today = this.computeToday();
+        this.weekday = this.weekdayOf(this.today);
         this.fitBoard();
         this.newPuzzle();
         this.loadRecord();
@@ -131,6 +145,19 @@ export default {
             const p = (n) => (n < 10 ? '0' + n : '' + n);
             return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
         },
+        /* 星期几：0 = 周日（Sakamoto 算法，不用依赖） */
+        weekdayOf(str) {
+            const p = str.split('-');
+            let y = Number(p[0]);
+            const m = Number(p[1]);
+            const d = Number(p[2]);
+            const t = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+            if (m < 3) {
+                y -= 1;
+            }
+            return (y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400)
+                + t[m - 1] + d) % 7;
+        },
         yesterdayOf(str) {
             const p = str.split('-');
             const d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
@@ -142,12 +169,14 @@ export default {
         fitBoard() {
             const w = window.innerWidth || 960;
             const h = window.innerHeight || 540;
-            const cw = Math.floor((w * 0.55) / this.board.cols);
-            const ch = Math.floor((h * 0.62) / this.board.rows);
-            this.cell = Math.max(12, Math.min(cw, ch));
+            /* 左边留给棋盘（右边 20vw 是清单），上下留出标题栏和提示行 */
+            const availW = w * 0.76;
+            const availH = h - w * 0.07 - w * 0.045;
+            this.cell = Math.max(12, Math.floor(Math.min(availW / this.board.cols, availH / this.board.rows)));
+            this.mini = Math.max(6, Math.min(16, Math.round(w * 0.009)));
         },
         isOpen(c) {
-            // 今天该留空的格子：月份格 + 日期格
+            // 今天该留空的三格：月份格 + 日期格 + 星期格
             if (!this.today) {
                 return false;
             }
@@ -156,6 +185,9 @@ export default {
             const day = Number(p[2]);
             if (c.kind === 'month') {
                 return c.index === month;
+            }
+            if (c.kind === 'week') {
+                return c.index === this.weekday;
             }
             return c.index === day;
         },
@@ -169,7 +201,13 @@ export default {
                     cells: p.cells.slice(),
                     x: 0,
                     y: 0,
-                    bad: false
+                    rot: 0,          // 转了几次（0~3）
+                    flip: false,     // 有没有镜像
+                    bad: false,
+                    show: false,     // 要不要画在棋盘上
+                    pix: [],         // 每格在棋盘上的像素位置
+                    left: 0,
+                    top: 0
                 };
                 return b;
             });
@@ -255,6 +293,8 @@ export default {
             const self = this;
             this.blocks.forEach((b, i) => {
                 b.bad = i === this.sel ? !this.pieceValid(b, i) : false;
+                /* 只有手上的和已放好的画在棋盘上，其余的留在右边的清单里 */
+                b.show = (i === this.sel) || this.used[i];
                 /* 每块的格子在棋盘上的像素位置（相对棋盘原点） */
                 const cells = this.shapeOf(b);
                 const xs = cells.map((c) => c[0]);
@@ -292,7 +332,7 @@ export default {
                     openOk = false;
                 }
             });
-            if (openOk && openCount === 2 && !this.done) {
+            if (openOk && openCount === 3 && !this.done) {
                 this.done = true;
                 this.countStreak();
             }
@@ -339,6 +379,30 @@ export default {
             }).catch(() => { /* 存不上就只留本次会话里的记录 */ });
         },
         /* ---------- 绘制 ---------- */
+        /* 清单里每块的缩略图（当前朝向，左上角对齐） */
+        miniCells(idx) {
+            const shape = this.shapeOf(this.blocks[idx]);
+            const minX = Math.min.apply(null, shape.map((c) => c[0]));
+            const minY = Math.min.apply(null, shape.map((c) => c[1]));
+            return shape.map((c) => [c[0] - minX, c[1] - minY]);
+        },
+        miniStyle(idx) {
+            const cells = this.miniCells(idx);
+            const xs = cells.map((c) => c[0]);
+            const ys = cells.map((c) => c[1]);
+            const s = this.miniPx(idx);
+            return {
+                width: (Math.max.apply(null, xs) + 1) * s + 'px',
+                height: (Math.max.apply(null, ys) + 1) * s + 'px'
+            };
+        },
+        /* 缩略图一格多少像素：太高太宽的块按比例缩小，最多 3 格高 */
+        miniPx(idx) {
+            const cells = this.miniCells(idx);
+            const rows = Math.max.apply(null, cells.map((c) => c[1])) + 1;
+            const cols = Math.max.apply(null, cells.map((c) => c[0])) + 1;
+            return Math.max(5, Math.min(this.mini, Math.floor(this.mini * 3 / Math.max(rows, cols))));
+        },
         blockStyle(b) {
             return {
                 left: b.left + 'px',
@@ -452,16 +516,25 @@ export default {
 .cp-main {
     position: absolute;
     top: 7vw;
-    left: 3vw;
-    right: 3vw;
+    left: 2vw;
+    right: 2vw;
     bottom: 4.5vw;
+    display: flex;
+    align-items: flex-start;
+}
+
+.cp-boardwrap {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .cp-board {
-    position: absolute;
-    left: 46%;
-    top: 0;
-    transform: translateX(-50%);
+    position: relative;
+    flex: none;
 }
 
 .cp-cell {
@@ -518,23 +591,41 @@ export default {
 
 /* 右侧清单 */
 .cp-tray {
-    position: absolute;
-    right: 0;
-    top: 0;
-    width: 22vw;
+    flex: 0 0 21vw;
+    width: 21vw;
+    padding-top: 0.2vw;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6vw;
+    align-content: start;
 }
 
 .cp-chip {
-    display: inline-block;
-    vertical-align: top;
-    width: 9.6vw;
-    margin: 0 0.6vw 0.8vw 0.6vw;
-    padding: 0.7vw 0;
+    height: 6.3vw;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
     border: 1px solid var(--hairline);
     border-radius: 0.6vw;
     background: rgba(255, 255, 255, 0.05);
     color: var(--ink-3);
     text-align: center;
+}
+
+.cp-mini {
+    position: relative;
+    display: block;
+    margin: 0 auto 0.3vw;
+}
+
+.cp-mcell {
+    position: absolute;
+    box-sizing: border-box;
+    border: 1px solid rgba(0, 0, 0, 0.25);
+    border-radius: 1px;
+    opacity: 0.92;
 }
 
 .cp-chip.sel {
@@ -561,11 +652,12 @@ export default {
 }
 
 .cp-note {
-    margin-top: 1.2vw;
+    grid-column: 1 / -1;
+    margin-top: 0.6vw;
     font-size: 11px;
-    font-size: 1.1vw;
+    font-size: 1.05vw;
     color: var(--ink-3);
-    line-height: 1.6;
+    line-height: 1.5;
 }
 
 .cp-note b {
@@ -576,9 +668,15 @@ export default {
 /* 完成 */
 .cp-over {
     position: absolute;
-    top: 19vw;
+    top: 0;
     left: 0;
     right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.62);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     text-align: center;
 }
 

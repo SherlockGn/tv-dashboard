@@ -85,7 +85,11 @@ let pollTimers = [];
 
 const KEYMAP = {
     ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT',
-    Enter: 'CENTER', ' ': 'CENTER', Escape: 'BACK'
+    Enter: 'CENTER', ' ': 'CENTER', Escape: 'BACK',
+    /* 电脑上没遥控器，用键盘补上「播放键」和「长按 OK」：
+       P = 播放/暂停键（换块、插旗…），F = 长按 OK（翻转、暂停…） */
+    p: 'PLAY_PAUSE', P: 'PLAY_PAUSE', MediaPlayPause: 'PLAY_PAUSE',
+    f: 'LONG_CENTER', F: 'LONG_CENTER'
 };
 
 /* ---------- 天气图标：发丝线单色图标 ---------- */
@@ -284,6 +288,10 @@ export default {
                 if (name === 'BACK') {
                     this.routeBack();
                 } else {
+                    /* P / F 是「一下一下」的动作，按住不放不要连着发 */
+                    if (e.repeat && (name === 'PLAY_PAUSE' || name === 'LONG_CENTER')) {
+                        return;
+                    }
                     this.pressKey(name, e.repeat);
                 }
             };
