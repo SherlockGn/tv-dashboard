@@ -5,26 +5,9 @@
             <span class="ph-path">{{ pathText }}</span>
         </div>
 
-        <!-- 浏览：一格一个文件夹/图片 -->
-        <div v-if="mode === 'browse'" class="ph-grid" ref="grid" @scroll="onScroll">
-            <div v-if="!items.length && !loading" class="ph-empty">这里没有图片</div>
-            <div v-for="(it, i) in items" :key="it.key" class="ph-cell" :class="{ sel: i === sel, dir: it.kind === 'dir' }">
-                <div class="ph-thumb">
-                    <template v-if="it.kind === 'dir'">
-                        <span class="ph-dir-icon">
-                            <svg viewBox="0 0 48 48" fill="none">
-                                <path d="M6 13a3 3 0 013-3h9l4 5h17a3 3 0 013 3v17a3 3 0 01-3 3H9a3 3 0 01-3-3V13z"
-                                    stroke="currentColor" stroke-width="2.4"/>
-                            </svg>
-                        </span>
-                    </template>
-                    <template v-else>
-                        <img v-if="visible(i)" class="ph-img" :src="thumbUrl(it)" alt="">
-                        <span v-else class="ph-img ph-img-blank"></span>
-                    </template>
-                </div>
-                <div class="ph-name">{{ it.name }}</div>
-            </div>
+        <!-- 浏览：一格一个文件夹/图片（网格组件和视频 app 共用） -->
+        <div v-if="mode === 'browse'" class="ph-gridwrap">
+            <thumb-grid ref="grid" :items="items" :cols="6" empty-text="这里没有图片" @open="openItem"></thumb-grid>
         </div>
 
         <!-- 大图 -->
@@ -52,23 +35,21 @@
  *
  * 目录只列一层：进文件夹看它里面的图片，不做递归汇总。
  */
-const COLS = 6;                  // 一行几格
+import ThumbGrid from '../components/ThumbGrid.vue';
 
 export default {
     name: 'PhotosApp',
+    components: { ThumbGrid },
     data() {
         return {
             path: '',             // 相对源根的路径，'' = 根目录
             label: '',            // 源的名字（服务端给的）
             dirs: [],
             files: [],
-            sel: 0,
             mode: 'browse',       // browse | view
             viewIdx: 0,
             loading: false,
             fullLoaded: false,
-            firstRow: 0,          // 虚拟滚动：当前可见的第一行
-            rowCount: 4,          // 屏幕上能放下几行
             hintText: ''
         };
     },
@@ -76,7 +57,13 @@ export default {
         items() {
             const out = [];
             this.dirs.forEach((d) => out.push({ kind: 'dir', name: d.name, key: 'd' + d.name }));
-            this.files.forEach((f) => out.push({ kind: 'file', name: f.name, key: 'f' + f.name }));
+            this.files.forEach((f) => out.push({
+                kind: 'file',
+                name: f.name,
+                key: 'f' + f.name,
+                thumb: this.thumbUrl(f),
+                file: f
+            }));
             return out;
         },
         currentFile() {
@@ -114,30 +101,6 @@ export default {
             return '/api/pb/thumb?dir=' + encodeURIComponent(this.path) +
                 '&file=' + encodeURIComponent(it.name);
         },
-        /* 虚拟滚动：只给看得见的格子挂缩略图 */
-        visible(i) {
-            const row = Math.floor(i / COLS);
-            return row >= this.firstRow && row < this.firstRow + this.rowCount;
-        },
-        measureRows() {
-            const box = this.$refs.grid;
-            if (!box || !box.firstElementChild) {
-                return;
-            }
-            const rowH = box.firstElementChild.offsetHeight + 8;
-            this.rowCount = Math.max(2, Math.ceil(box.clientHeight / rowH) + 1);
-        },
-        onScroll() {
-            const box = this.$refs.grid;
-            if (!box || !box.firstElementChild) {
-                return;
-            }
-            const rowH = box.firstElementChild.offsetHeight + 8;
-            const r = Math.floor(box.scrollTop / rowH) - 1;
-            if (r !== this.firstRow) {
-                this.firstRow = r < 0 ? 0 : r;
-            }
-        },
         loadDir(dir) {
             this.loading = true;
             fetch('/api/pb/list?dir=' + encodeURIComponent(dir))
@@ -149,17 +112,8 @@ export default {
                     }
                     this.dirs = (d && d.dirs) || [];
                     this.files = (d && d.files) || [];
-                    this.sel = 0;
-                    this.firstRow = 0;
                     this.loading = false;
                     this.renderHint();
-                    this.$nextTick(() => {
-                        const box = this.$refs.grid;
-                        if (box) {
-                            box.scrollTop = 0;
-                        }
-                        this.measureRows();
-                    });
                 })
                 .catch(() => {
                     this.dirs = [];
@@ -175,6 +129,15 @@ export default {
             }
             this.hintText = '方向键选择 · OK 打开 · 返回退出';
         },
+        /* 网格里按了 OK：文件夹就进去，图片就打开大图 */
+        openItem(it) {
+            if (it.kind === 'dir') {
+                const p = this.path ? this.path + '/' + it.name : it.name;
+                this.loadDir(p);
+                return;
+            }
+            this.openView(this.files.indexOf(it.file));
+        },
         /* ---------- 按键 ---------- */
         handleKey(name) {
             if (this.mode === 'view') {
@@ -183,66 +146,7 @@ export default {
                 if (name === 'CENTER' || name === 'PLAY_PAUSE') { this.closeView(); return true; }
                 return true;
             }
-            const total = this.items.length;
-            if (name === 'UP') { this.move(-COLS); return true; }
-            if (name === 'DOWN') { this.move(COLS); return true; }
-            if (name === 'LEFT') { this.move(-1); return true; }
-            if (name === 'RIGHT') { this.move(1); return true; }
-            if (name === 'CENTER' || name === 'PLAY_PAUSE') {
-                const it = this.items[this.sel];
-                if (!it) {
-                    return true;
-                }
-                if (it.kind === 'dir') {
-                    const p = this.path ? this.path + '/' + it.name : it.name;
-                    this.loadDir(p);
-                } else {
-                    this.openView(this.files.findIndex((f) => f.name === it.name));
-                }
-                return true;
-            }
-            return true;
-        },
-        /* 网格移动：左右在行内，上下跨行，越界时停在边上 */
-        move(delta) {
-            const total = this.items.length;
-            if (!total) {
-                return;
-            }
-            let i = this.sel;
-            const col = i % COLS;
-            const lastRow = Math.floor((total - 1) / COLS);
-            if (delta === -1) {
-                if (col > 0) { i -= 1; }
-            } else if (delta === 1) {
-                if (col < COLS - 1 && i + 1 < total) { i += 1; }
-            } else if (delta === -COLS) {
-                if (Math.floor(i / COLS) > 0) { i -= COLS; }
-            } else if (delta === COLS) {
-                if (Math.floor(i / COLS) < lastRow) { i += COLS; }
-            }
-            this.sel = i;
-            this.scrollToSel();
-        },
-        scrollToSel() {
-            this.$nextTick(() => {
-                const box = this.$refs.grid;
-                if (!box) {
-                    return;
-                }
-                const cell = box.children[this.sel];
-                if (!cell) {
-                    return;
-                }
-                const top = cell.offsetTop;
-                const bottom = top + cell.offsetHeight;
-                if (top < box.scrollTop) {
-                    box.scrollTop = top;
-                } else if (bottom > box.scrollTop + box.clientHeight) {
-                    box.scrollTop = bottom - box.clientHeight;
-                }
-                this.onScroll();
-            });
+            return this.$refs.grid.handleKey(name);
         },
         openView(idx) {
             if (idx < 0 || idx >= this.files.length) {
@@ -334,87 +238,13 @@ export default {
     white-space: nowrap;
 }
 
-.ph-grid {
+/* 网格本体在 components/ThumbGrid.vue（照片和视频 app 共用），这里只给位置 */
+.ph-gridwrap {
     position: absolute;
     top: 6.6vw;
     left: 2.2vw;
     right: 2.2vw;
     bottom: 5.2vw;
-    overflow-y: auto;
-    overflow-x: hidden;
-    display: flex;
-    flex-wrap: wrap;
-    align-content: flex-start;
-}
-
-.ph-cell {
-    width: 15.4%;
-    margin: 0.4%;
-}
-
-.ph-thumb {
-    width: 100%;
-    height: 12.4vw;
-    background: transparent;
-    border: none;
-    border-radius: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-}
-
-.ph-cell.dir .ph-thumb {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid var(--hairline);
-    border-radius: 0.5vw;
-}
-
-.ph-cell.sel .ph-thumb {
-    box-shadow: 0 0 0 2px var(--accent);
-}
-
-.ph-cell.sel .ph-name {
-    color: var(--ink-1);
-}
-
-.ph-img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-}
-
-.ph-img-blank {
-    display: block;
-}
-
-.ph-dir-icon {
-    width: 40%;
-    color: var(--ink-3);
-}
-
-.ph-dir-icon >>> svg {
-    width: 100%;
-    height: 100%;
-    display: block;
-}
-
-.ph-name {
-    margin-top: 0.3vw;
-    font-size: 10px;
-    font-size: 1vw;
-    color: var(--ink-2);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.ph-empty {
-    width: 100%;
-    padding: 2vw 0.6vw;
-    font-size: 12px;
-    font-size: 1.25vw;
-    color: var(--ink-3);
 }
 
 /* ---------- 大图 ---------- */

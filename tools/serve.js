@@ -16,6 +16,8 @@ const vm = require('vm');
 const weather = require('./weather');
 const photos = require('./photos');
 const gomoku = require('./gomoku');
+const videothumbs = require('./videothumbs');
+const { videoGuid } = require('./videoguid');
 
 const ROOT = path.join(__dirname, '..', 'dist'); // Vue 构建产物（web-src/ → npm run build）
 const PHOTOS = path.join(__dirname, '..', 'photos');
@@ -71,11 +73,14 @@ function listPhotos() {
 }
 
 /** 视频列表：扫 videos/ 目录下的子文件夹，每个文件夹一组文件。
- *  电视的 WebView（Chrome 66）只解得动 VP9/WebM，mp4 标成「需转码」。 */
+ *  电视的 WebView（Chrome 66）只解得动 VP9/WebM，mp4 标成「需转码」。
+ *  每个文件带上缩略图地址 videos/.thumb/<guid>.jpg（guid 由相对路径算出，O(1) 查找）。
+ *  缩略图要先跑 node tools/videothumbs.js 生成；没有的话网页用默认图。 */
 function listVideos() {
     let dirs = [];
     try {
         dirs = fs.readdirSync(VIDEOS).filter((n) => {
+            if (n.charAt(0) === '.') { return false; }   // .thumb 等隐藏目录不算
             try {
                 return fs.statSync(path.join(VIDEOS, n)).isDirectory();
             } catch (err) {
@@ -100,6 +105,7 @@ function listVideos() {
                 name: n,
                 path: dir + '/' + n,
                 url: '/videos/' + encodeURIComponent(dir) + '/' + encodeURIComponent(n),
+                thumb: '/vthumbs/' + videoGuid(dir + '/' + n) + '.jpg',
                 playable: path.extname(n).toLowerCase() === '.webm'
             }));
         if (files.length) {
@@ -316,7 +322,15 @@ async function todayBirthdays(mock) {
 }
 
 const server = http.createServer((req, res) => {
-    let urlPath = decodeURIComponent(req.url.split('?')[0]);
+    let urlPath;
+    try {
+        urlPath = decodeURIComponent(req.url.split('?')[0]);
+    } catch (err) {
+        // 非法百分号编码（比如没编码的中文路径）：挡掉，别让整个服务器崩掉
+        res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('400 bad request');
+        return;
+    }
     if (urlPath === '/' || urlPath === '/index.html') {
         urlPath = '/dash.html';
     }
@@ -350,6 +364,24 @@ const server = http.createServer((req, res) => {
     // 视频列表（按文件夹分组）
     if (urlPath === '/api/videos') {
         sendJson(res, 200, listVideos());
+        return;
+    }
+
+    // 视频缩略图：/vthumbs/<guid>.jpg，文件在 videos/.thumb/ 下（tools/videothumbs.js 生成）
+    if (urlPath.indexOf('/vthumbs/') === 0) {
+        const name = path.basename(urlPath.slice('/vthumbs/'.length));
+        if (!/^[0-9a-f-]{36}\.jpg$/.test(name)) {
+            res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end('404 not found');
+            return;
+        }
+        const file = path.join(VIDEOS, '.thumb', name);
+        if (!fs.existsSync(file)) {
+            res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end('404 not found');
+            return;
+        }
+        sendFileRange(req, res, file, 'image/jpeg');
         return;
     }
 
@@ -445,5 +477,14 @@ server.listen(PORT, '0.0.0.0', () => {
     console.log('天气接口：http://<上面的地址>/api/weather');
     if (!process.execArgv.some((a) => a.indexOf('--use-system-ca') >= 0)) {
         console.log('提示：没加 --use-system-ca 的话，天气接口可能连不上外网。');
+    }
+    // 缩略图要先有、视频才上：缺的那几张在这里补上（已存在的一律跳过）
+    try {
+        const t = videothumbs.ensureThumbs(false);
+        if (t.done || t.fail) {
+            console.log('视频缩略图：新生成 ' + t.done + '，跳过 ' + t.skipped + '，失败 ' + t.fail);
+        }
+    } catch (err) {
+        console.log('视频缩略图没生成成（不影响其它功能）：' + (err && err.message ? err.message : err));
     }
 });

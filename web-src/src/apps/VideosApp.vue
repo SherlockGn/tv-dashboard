@@ -5,26 +5,9 @@
             <span class="vpath">{{ pathText }}</span>
         </div>
 
-        <div class="vcols">
-            <div class="vcol">
-                <div class="vcol-title">文件夹</div>
-                <div class="vlist" ref="flist">
-                    <div v-if="!folders.length" class="vempty">空</div>
-                    <div v-for="(f, i) in folders" :key="f.name" class="vrow" :class="{ sel: col === 0 && i === idxF }">
-                        <span class="vname">{{ f.name }}</span>
-                    </div>
-                </div>
-            </div>
-            <div class="vcol">
-                <div class="vcol-title">文件</div>
-                <div class="vlist" ref="vlist">
-                    <div v-if="!curFiles.length" class="vempty">空</div>
-                    <div v-for="(file, i) in curFiles" :key="file.name" class="vrow" :class="{ sel: col === 1 && i === idxV }">
-                        <span class="vname">{{ file.name }}</span>
-                        <span v-if="!file.playable" class="vtag">需转码</span>
-                    </div>
-                </div>
-            </div>
+        <!-- 浏览：一层一个文件夹（网格组件和照片 app 共用） -->
+        <div v-if="mode === 'browse'" class="vgridwrap">
+            <thumb-grid ref="grid" :items="items" :cols="6" empty-text="这里没有视频" @open="openItem"></thumb-grid>
         </div>
 
         <div class="vplayer">
@@ -43,38 +26,57 @@
 </template>
 
 <script>
-/* 视频 app：按文件夹选片 + 播放。
+/* 视频 app：按文件夹一层层进去看缩略图，选中就播。
  *
+ * 界面和照片 app 一样：一个文件夹一层，顶层是文件夹格子，进去是视频缩略图格子。
  * 数据来自服务器 /api/videos，文件走 /videos/<文件夹>/<文件名>（支持 Range，能拖进度）。
- * 浏览时：上下选、左右切边栏、OK 确认；播放时：左右快退快进、上下调音量、OK 暂停、返回退出播放。
+ * 缩略图走 /vthumbs/<guid>.jpg（服务器从 videos/.thumb/ 里读）。
+ * 浏览时：方向键选择，OK 打开/播放；播放时：左右快退快进、上下调音量、OK 暂停、返回退出播放。
  */
+import ThumbGrid from '../components/ThumbGrid.vue';
+
 export default {
     name: 'VideosApp',
+    components: { ThumbGrid },
     data() {
         return {
             folders: [],
-            col: 0,          // 0 = 文件夹栏，1 = 文件栏
-            idxF: 0,
-            idxV: 0,
-            mode: 'browse',  // browse | play
+            dir: '',            // 当前文件夹名，'' = 顶层
+            mode: 'browse',     // browse | play
             current: null,
             mutedByFallback: false,
-            hintText: '上下选择 · 左右切换 · OK 确认 · 返回退出',
+            hintText: '方向键选择 · OK 打开 · 返回退出',
             progressPct: 0,
             progressTime: '00:00 / 00:00'
         };
     },
     computed: {
-        curFiles() {
-            const f = this.folders[this.idxF];
-            return f ? f.files : [];
+        curFolder() {
+            return this.folders.filter((f) => f.name === this.dir)[0] || null;
+        },
+        items() {
+            if (!this.dir) {
+                // 顶层：文件夹格子
+                return this.folders.map((f) => ({ kind: 'dir', name: f.name, key: 'd' + f.name }));
+            }
+            // 里面一层：视频缩略图格子
+            const f = this.curFolder;
+            if (!f) {
+                return [];
+            }
+            return f.files.map((v) => ({
+                kind: 'file',
+                name: v.playable ? v.name : v.name + '（需转码）',
+                key: 'f' + v.name,
+                thumb: v.thumb,
+                video: v
+            }));
         },
         pathText() {
             if (this.mode === 'play' && this.current) {
                 return this.current.path;
             }
-            const f = this.folders[this.idxF];
-            return f ? f.name : '--';
+            return this.dir || '视频';
         }
     },
     mounted() {
@@ -105,29 +107,6 @@ export default {
             const ss = Math.floor(s % 60);
             return this.pad(m) + ':' + this.pad(ss);
         },
-        scrollLists() {
-            this.$nextTick(() => {
-                this.scrollIntoView(this.$refs.flist, this.col === 0 ? this.idxF : -1);
-                this.scrollIntoView(this.$refs.vlist, this.col === 1 ? this.idxV : -1);
-            });
-        },
-        /* 文件多的时候只露出选中的那一段：把选中行滚到可视区中间 */
-        scrollIntoView(box, sel) {
-            if (!box || sel < 0) {
-                return;
-            }
-            const row = box.children[sel];
-            if (!row) {
-                return;
-            }
-            const top = row.offsetTop;
-            const bottom = top + row.offsetHeight;
-            if (top < box.scrollTop) {
-                box.scrollTop = top;
-            } else if (bottom > box.scrollTop + box.clientHeight) {
-                box.scrollTop = bottom - box.clientHeight;
-            }
-        },
         renderHint() {
             if (this.mode === 'play') {
                 if (this.mutedByFallback) {
@@ -137,7 +116,7 @@ export default {
                 }
                 return;
             }
-            this.hintText = '上下选择 · 左右切换 · OK 确认 · 返回退出';
+            this.hintText = '方向键选择 · OK 打开 · 返回退出';
         },
         loadVideos() {
             if (typeof fetch !== 'function') {
@@ -147,14 +126,19 @@ export default {
                 .then((r) => r.json())
                 .then((list) => {
                     this.folders = list || [];
-                    this.idxF = 0;
-                    this.idxV = 0;
-                    this.col = 0;
-                    this.scrollLists();
+                    this.dir = '';
                 })
                 .catch(() => {
                     this.folders = [];
                 });
+        },
+        /* 网格里按了 OK：文件夹就进去，视频就播 */
+        openItem(it) {
+            if (it.kind === 'dir') {
+                this.dir = it.name;
+                return;
+            }
+            this.play(it.video);
         },
         /* ---------- 播放 ---------- */
         play(file) {
@@ -211,7 +195,6 @@ export default {
             this.stopVideo();
             this.mode = 'browse';
             this.renderHint();
-            this.scrollLists();
         },
         togglePlay() {
             const v = this.$refs.video;
@@ -277,47 +260,16 @@ export default {
                 return true;
             }
             // browse
-            if (name === 'UP' || name === 'DOWN') {
-                const list = this.col === 0 ? this.folders : this.curFiles;
-                if (!list.length) {
-                    return true;
-                }
-                let i = this.col === 0 ? this.idxF : this.idxV;
-                i += name === 'UP' ? -1 : 1;
-                if (i < 0) { i = list.length - 1; }
-                if (i >= list.length) { i = 0; }
-                if (this.col === 0) { this.idxF = i; this.idxV = 0; } else { this.idxV = i; }
-                this.scrollLists();
-                return true;
-            }
-            if (name === 'LEFT') { this.col = 0; this.scrollLists(); return true; }
-            if (name === 'RIGHT') { this.col = 1; this.scrollLists(); return true; }
-            if (name === 'CENTER') {
-                if (this.col === 0) {
-                    this.col = 1;
-                    this.idxV = 0;
-                    this.scrollLists();
-                    return true;
-                }
-                const file = this.curFiles[this.idxV];
-                if (file) {
-                    this.play(file);
-                }
-                return true;
-            }
-            if (name === 'PLAY_PAUSE') {
-                const file = this.curFiles[this.idxV];
-                if (file) {
-                    this.play(file);
-                }
-                return true;
-            }
-            return true;
+            return this.$refs.grid.handleKey(name);
         },
-        /* 返回：播放中退到浏览并吃掉；浏览态返回 false 让宿主退出 app */
+        /* 返回：播放中退到浏览并吃掉；在文件夹里就退回上一层；最外层退出 app */
         handleBack() {
             if (this.mode === 'play') {
                 this.backToBrowse();
+                return true;
+            }
+            if (this.dir) {
+                this.dir = '';
                 return true;
             }
             return false;
@@ -376,85 +328,13 @@ export default {
     color: var(--ink-1);
 }
 
-.vcols {
+/* 网格本体在 components/ThumbGrid.vue（照片和视频 app 共用），这里只给位置 */
+.vgridwrap {
     position: absolute;
-    top: 7vw;
-    left: 2.6vw;
-    right: 2.6vw;
-    bottom: 5.5vw;
-    display: flex;
-}
-
-.vcol {
-    width: 32%;
-    margin-right: 3%;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-}
-
-.vcol:last-child {
-    margin-right: 0;
-}
-
-.vcol-title {
-    font-size: 10px;
-    font-size: 1.05vw;
-    letter-spacing: 0.28em;
-    color: var(--ink-3);
-    margin-bottom: 0.8vw;
-    flex: none;
-}
-
-.vlist {
-    border-top: 1px solid var(--hairline);
-    height: 100%;
-    overflow: hidden;
-    flex: 1 1 auto;
-    min-height: 0;
-    position: relative;
-}
-
-.vrow {
-    display: flex;
-    align-items: baseline;
-    padding: 0.55vw 0.6vw;
-    font-size: 12px;
-    font-size: 1.25vw;
-    color: var(--ink-2);
-    border-bottom: 1px solid var(--hairline);
-    white-space: nowrap;
-    overflow: hidden;
-}
-
-/* 选中项：左边一道亮条 + 白字，不靠颜色单独表意 */
-.vrow.sel {
-    color: var(--ink-1);
-    border-left: 0.28vw solid var(--accent);
-    padding-left: 0.32vw;
-    background: rgba(255, 255, 255, 0.06);
-}
-
-.vrow .vname {
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.vtag {
-    margin-left: auto;
-    font-size: 9px;
-    font-size: 0.95vw;
-    color: var(--warn);
-    padding-left: 0.6vw;
-}
-
-.vempty {
-    padding: 0.55vw 0.6vw;
-    font-size: 12px;
-    font-size: 1.25vw;
-    color: var(--ink-3);
-    border-bottom: 1px solid var(--hairline);
+    top: 6.6vw;
+    left: 2.2vw;
+    right: 2.2vw;
+    bottom: 5.2vw;
 }
 
 /* ---------- 播放器 ---------- */

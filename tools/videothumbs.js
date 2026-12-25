@@ -11,24 +11,24 @@
  *
  * 用法：node tools/videothumbs.js [--force]
  *   --force  已有的缩略图也重新生成
+ *
+ * 服务器启动时也会调 ensureThumbs()，保证「缩略图先有、视频才上」——网页上永远拿得到图，
+ * 还没有的用默认图顶着。
  */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const crypto = require('crypto');
 const { spawnSync } = require('child_process');
+const { videoGuid } = require('./videoguid');
 
 const ROOT = path.join(__dirname, '..', 'videos');
 const OUT = path.join(ROOT, '.thumb');
 const PS1 = path.join(__dirname, 'shellthumbs.ps1');
-const FORCE = process.argv.indexOf('--force') >= 0;
 const W = 480, H = 270;
 
-/** 相对路径 → 确定性 guid（uuid 格式，md5 派生） */
+/** 相对路径 → 确定性 guid（uuid 格式，md5 派生）；和 tools/videoguid.js 同一套算法 */
 function guidOf(rel) {
-    const h = crypto.createHash('md5').update(rel.split(path.sep).join('/')).digest('hex');
-    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-5' + h.slice(13, 16) + '-' +
-        ((parseInt(h[16], 16) & 3) | 8).toString(16) + h.slice(17, 20) + '-' + h.slice(20, 32);
+    return videoGuid(rel);
 }
 
 /** 递归找 .webm，跳过 .thumb；返回相对 videos/ 的路径 */
@@ -49,21 +49,29 @@ function walk(dir, out) {
     return out;
 }
 
-if (!fs.existsSync(ROOT)) { console.log('没有 videos/ 目录'); process.exit(1); }
-fs.mkdirSync(OUT, { recursive: true });
-const files = walk(ROOT, []).sort();
-let skipped = 0;
-const todo = [];
-files.forEach((rel) => {
-    const out = path.join(OUT, guidOf(rel) + '.jpg');
-    if (!FORCE && fs.existsSync(out) && fs.statSync(out).size > 0) {
-        skipped++;
-        return;
+/**
+ * 补齐缺失的缩略图（已有的跳过）。
+ * 返回 { done, skipped, fail }；出错不抛，调用方（服务器）不该因为缩略图挂掉。
+ */
+function ensureThumbs(force) {
+    if (!fs.existsSync(ROOT)) {
+        return { done: 0, skipped: 0, fail: 0, total: 0 };
     }
-    todo.push({ in: path.join(ROOT, rel), out: out, rel: rel });
-});
-console.log('找到 ' + files.length + ' 个 webm：跳过 ' + skipped + '，要生成 ' + todo.length);
-if (todo.length) {
+    fs.mkdirSync(OUT, { recursive: true });
+    const files = walk(ROOT, []).sort();
+    let skipped = 0;
+    const todo = [];
+    files.forEach((rel) => {
+        const out = path.join(OUT, guidOf(rel) + '.jpg');
+        if (!force && fs.existsSync(out) && fs.statSync(out).size > 0) {
+            skipped++;
+            return;
+        }
+        todo.push({ in: path.join(ROOT, rel), out: out, rel: rel });
+    });
+    if (!todo.length) {
+        return { done: 0, skipped: skipped, fail: 0, total: files.length };
+    }
     const list = path.join(os.tmpdir(), 'videothumbs-' + process.pid + '.json');
     fs.writeFileSync(list, JSON.stringify(todo), 'utf8');
     const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', PS1,
@@ -72,23 +80,32 @@ if (todo.length) {
     let fail = 0, done = 0;
     (r.stdout || '').split(/\r?\n/).forEach((line) => {
         if (line.indexOf('done ') === 0) {
-            const t = todo[parseInt(line.slice(5), 10)];
-            if (!t) { return; }
             done++;
-            console.log('生成 ' + t.rel + ' → ' + path.basename(t.out));
         } else if (line.indexOf('FAIL ') === 0) {
             fail++;
             const m = /^FAIL (\d+)(.*)$/.exec(line);
-            console.log('失败 ' + (m && todo[+m[1]] ? todo[+m[1]].rel : line) + (m ? m[2] : ''));
+            console.log('  失败 ' + (m && todo[+m[1]] ? todo[+m[1]].rel : line) + (m ? m[2] : ''));
         }
     });
-    if (r.status !== 0 || fail) {
-        if (r.stderr) { console.log(r.stderr.trim()); }
-        if (!fail) { console.log('powershell 退出码 ' + r.status); }
-        console.log('成功 ' + done + '，失败 ' + (fail || (todo.length - done)));
+    if (fail && r.stderr) {
+        console.log('  ' + r.stderr.trim().split('\n').pop());
+    }
+    return { done: done, skipped: skipped, fail: fail, total: files.length };
+}
+
+module.exports = { ensureThumbs, guidOf, OUT };
+
+/* 直接跑这个文件时当命令行用 */
+if (require.main === module) {
+    const force = process.argv.indexOf('--force') >= 0;
+    const st = ensureThumbs(force);
+    if (st.fail) {
+        console.log('成功 ' + st.done + '，失败 ' + st.fail + ' → ' + OUT);
         process.exit(1);
     }
-    console.log('完成：新生成 ' + done + '，跳过 ' + skipped + ' → ' + OUT);
-} else {
-    console.log('都齐了 → ' + OUT);
+    if (!st.done) {
+        console.log('都齐了（' + st.total + ' 个视频）→ ' + OUT);
+    } else {
+        console.log('新生成 ' + st.done + '，跳过 ' + st.skipped + ' → ' + OUT);
+    }
 }
