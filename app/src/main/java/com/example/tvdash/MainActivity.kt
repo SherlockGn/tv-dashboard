@@ -57,7 +57,8 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView, url: String) {
                 pageLoaded = true
                 // 告诉网页「你现在跑在 APK 里」，网页就不会再自己监听键盘事件
-                view.evaluateJavascript("window.__tvHost = true;", null)
+                // __tvHold：这个 APK 会在松手时再送一次 window.tvKeyUp，网页据此支持「长按 OK」
+                view.evaluateJavascript("window.__tvHost = true; window.__tvHold = true;", null)
                 view.requestFocus()
             }
 
@@ -92,7 +93,13 @@ class MainActivity : Activity() {
         if (hasFocus) hideSystemUi()
     }
 
-    /** 方向键/确认键由网页消费，不给 WebView，避免两处都触发。 */
+    /** 方向键/确认键由网页消费，不给 WebView，避免两处都触发。
+     *
+     *  按下（ACTION_DOWN）送 window.tvKey(name)；松手（ACTION_UP）再送一次
+     *  window.tvKeyUp(name)——网页靠这个时间差分辨「按一下」和「长按」。
+     *  按住不放时系统会重复发 ACTION_DOWN（repeatCount > 0），这个标记一起送过去，
+     *  网页据此忽略重复（否则长按 OK 会被触发好几次）。
+     */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
             val keyCode = event.keyCode
@@ -106,7 +113,18 @@ class MainActivity : Activity() {
             }
             val name = RemoteKey.name(keyCode)
             if (name != null) {
-                webView.evaluateJavascript("window.tvKey && window.tvKey('$name');", null)
+                val repeat = event.repeatCount > 0
+                webView.evaluateJavascript(
+                    "window.tvKey && window.tvKey('$name', $repeat);",
+                    null
+                )
+                return true
+            }
+        }
+        if (event.action == KeyEvent.ACTION_UP) {
+            val name = RemoteKey.name(event.keyCode)
+            if (name != null) {
+                webView.evaluateJavascript("window.tvKeyUp && window.tvKeyUp('$name');", null)
                 return true
             }
         }

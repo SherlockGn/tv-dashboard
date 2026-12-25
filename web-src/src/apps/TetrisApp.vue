@@ -17,7 +17,7 @@
                 <div><b>上</b> 旋转</div>
                 <div><b>下</b> 软降</div>
                 <div><b>OK</b> 硬降</div>
-                <div><b>播放键</b> 暂停</div>
+                <div><b>长按 OK</b> 暂停</div>
             </div>
         </div>
 
@@ -28,7 +28,7 @@
         </div>
         <div v-else-if="paused" class="tr-over">
             <div class="tr-over-title">已暂停</div>
-            <div class="tr-over-hint">按播放键继续</div>
+            <div class="tr-over-hint">长按 OK 继续</div>
         </div>
 
         <div class="tr-hint">{{ hint }}</div>
@@ -38,7 +38,7 @@
 <script>
 /* 俄罗斯方块：10×20 的场地，方向键操作。
  *
- * 遥控器：左右移动、上旋转、下软降、OK 硬降、播放键暂停、返回退出。
+ * 遥控器：左右移动、上旋转、下软降、OK 硬降、长按 OK 暂停、返回退出。
  * 最高分存服务器：GET/POST /api/save/tetris（不用 localStorage）。
  */
 const APP_KEY = 'tetris';
@@ -130,7 +130,7 @@ export default {
                 return 'OK 再来一局 · 返回退出';
             }
             if (this.paused) {
-                return '播放键继续 · 返回退出';
+                return '长按 OK 继续 · 返回退出';
             }
             return '左右移动 · 上旋转 · 下软降 · OK 硬降 · 返回退出';
         }
@@ -424,7 +424,7 @@ export default {
                 }
                 return true;
             }
-            if (name === 'PLAY_PAUSE') {
+            if (name === 'PLAY_PAUSE' || name === 'LONG_CENTER') {
                 this.paused = !this.paused;
                 if (!this.paused) {
                     this.startTimer();

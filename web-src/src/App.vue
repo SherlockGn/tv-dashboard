@@ -76,6 +76,9 @@ const PS_START = 0;
 const PS_END = 6;
 const PS_WAKE_MS = 10 * 60 * 1000;
 
+/* OK 按住多久算「长按」 */
+const HOLD_MS = 600;
+
 // 非响应式状态（单实例，放模块级就行）
 let psWakeUntil = 0;
 let pollTimers = [];
@@ -244,11 +247,15 @@ export default {
         this.loadPhotos();
 
         // APK 宿主接口：按键先过省电模式（在省电模式里任意键只负责唤醒），再走应用路由
-        window.tvKey = (name) => {
-            if (this.psOnKey()) {
-                return;
+        // repeat：true 表示这是按住不放自动重复的那一下（遥控器会一直重复发）
+        window.tvKey = (name, repeat) => {
+            this.pressKey(name, repeat);
+        };
+        window.tvKeyUp = (name) => {
+            /* 新版 APK 会在松手时再送一次，用来分辨「按一下」和「长按」 */
+            if (name === 'CENTER') {
+                this.endHold();
             }
-            this.routeKey(name);
         };
         window.tvBack = () => {
             if (this.psOnKey()) {
@@ -277,20 +284,77 @@ export default {
                 if (name === 'BACK') {
                     this.routeBack();
                 } else {
-                    this.routeKey(name);
+                    this.pressKey(name, e.repeat);
+                }
+            };
+            this._onKeyUp = (e) => {
+                const name = KEYMAP[e.key];
+                if (name === 'CENTER') {
+                    this.endHold();
                 }
             };
             document.addEventListener('keydown', this._onKeyDown, true);
+            document.addEventListener('keyup', this._onKeyUp, true);
         }
     },
     beforeDestroy() {
         clearInterval(this._tickTimer);
         this.stopPolling();
+        this.clearHold();
         if (this._onKeyDown) {
             document.removeEventListener('keydown', this._onKeyDown, true);
         }
+        if (this._onKeyUp) {
+            document.removeEventListener('keyup', this._onKeyUp, true);
+        }
     },
     methods: {
+        /* ---------- 长按 OK ---------- */
+        /* 电视上的遥控器不一定有「播放/暂停」键，所以给 OK 加长按：
+           押到 HOLD_MS 以上算长按（送 LONG_CENTER），松得快就是普通按一下（送 CENTER）。
+           要分辨长按必须知道松手的时间，所以：
+             - 浏览器里直接用 keyup
+             - 电视上要新版 APK：它在松手时再送一次 window.tvKeyUp，并注入 window.__tvHold
+           老 APK 没有 keyup，按键照旧立刻生效，行为不变。
+           按住不放时遥控器（和浏览器）会一直重复发 keydown，这些重复要忽略，
+           否则长按会被触发好几次（插旗 → 取消旗）。 */
+        holdOn() {
+            return !window.__tvHost || !!window.__tvHold;
+        },
+        pressKey(name, repeat) {
+            if (this.psOnKey()) {
+                this.clearHold();
+                return;
+            }
+            if (name === 'CENTER' && this.holdOn()) {
+                this.startHold(repeat);
+                return;
+            }
+            this.routeKey(name);
+        },
+        startHold(repeat) {
+            if (repeat) {
+                return;                 // 按住不放时自动重复的那一下，忽略
+            }
+            this.clearHold();          // 一次新的按下：把上次没收尾的定时器清掉
+            this._holdLong = setTimeout(() => {
+                this._holdLong = null;
+                this.routeKey('LONG_CENTER');
+            }, HOLD_MS);
+        },
+        endHold() {
+            if (!this._holdLong) {
+                return;                 // 已经判过长按了
+            }
+            this.clearHold();
+            this.routeKey('CENTER');
+        },
+        clearHold() {
+            if (this._holdLong) {
+                clearTimeout(this._holdLong);
+                this._holdLong = null;
+            }
+        },
         num(v, digits) {
             if (v === null || v === undefined || isNaN(v)) {
                 return '--';

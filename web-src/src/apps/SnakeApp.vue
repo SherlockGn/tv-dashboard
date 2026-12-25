@@ -12,7 +12,7 @@
         <div class="sn-side">
             <div class="sn-keys">
                 <div><b>方向键</b> 转向</div>
-                <div><b>播放键</b> 暂停</div>
+                <div><b>长按 OK</b> 暂停</div>
                 <div><b>OK</b> 开始 / 重来</div>
                 <div><b>返回</b> 退出</div>
             </div>
@@ -26,7 +26,7 @@
         </div>
         <div v-else-if="paused" class="sn-over">
             <div class="sn-over-title">已暂停</div>
-            <div class="sn-over-hint">按播放键继续</div>
+            <div class="sn-over-hint">长按 OK 继续</div>
         </div>
         <div v-else-if="!started" class="sn-over">
             <div class="sn-over-title">贪吃蛇</div>
@@ -40,7 +40,7 @@
 <script>
 /* 贪吃蛇：20×15 的场地，方向键转向。
  *
- * 遥控器：方向键转向、播放键暂停、OK 开始/重来、返回退出。
+ * 遥控器：方向键转向、长按 OK 暂停、OK 开始/重来、返回退出。
  * 最高分存服务器：GET/POST /api/save/snake（不用 localStorage）。
  */
 const APP_KEY = 'snake';
@@ -79,12 +79,12 @@ export default {
                 return 'OK 再来一局 · 返回退出';
             }
             if (this.paused) {
-                return '播放键继续 · 返回退出';
+                return '长按 OK 继续 · 返回退出';
             }
             if (!this.started) {
                 return '方向键转向 · OK 开始 · 返回退出';
             }
-            return '方向键转向 · 播放键暂停 · 返回退出';
+            return '方向键转向 · 长按 OK 暂停 · 返回退出';
         }
     },
     created() {
@@ -305,7 +305,7 @@ export default {
                 this.turn(name);
                 return true;
             }
-            if (name === 'PLAY_PAUSE') {
+            if (name === 'PLAY_PAUSE' || name === 'LONG_CENTER') {
                 this.paused = !this.paused;
                 if (!this.paused) {
                     this.startTimer();

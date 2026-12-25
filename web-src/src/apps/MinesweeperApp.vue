@@ -45,7 +45,7 @@
 <script>
 /* 扫雷：初级 9×9/10 雷、中级 16×16/40 雷。
  *
- * 遥控器：方向键移光标、OK 翻开格子、播放键插旗/取消旗、返回退出。
+ * 遥控器：方向键移光标、OK 翻开格子、长按 OK 插旗/取消旗、返回退出。
  * 最佳用时存服务器：GET/POST /api/save/minesweeper（不用 localStorage）。
  */
 const APP_KEY = 'minesweeper';
@@ -128,7 +128,7 @@ export default {
             if (this.won || this.lost) {
                 return 'OK 再来一局 · 返回退出';
             }
-            return '方向键移光标 · OK 翻开 · 播放键插旗 · 返回退出';
+            return '方向键移光标 · OK 翻开 · 长按 OK 插旗 · 返回退出';
         }
     },
     created() {
@@ -390,7 +390,7 @@ export default {
             if (name === 'UP') { this.moveCursor(0, -1); return true; }
             if (name === 'DOWN') { this.moveCursor(0, 1); return true; }
             if (name === 'CENTER') { this.reveal(idx); return true; }
-            if (name === 'PLAY_PAUSE') { this.toggleFlag(idx); return true; }
+            if (name === 'PLAY_PAUSE' || name === 'LONG_CENTER') { this.toggleFlag(idx); return true; }
             return true;
         },
         handleBack() {
