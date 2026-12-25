@@ -1,0 +1,11 @@
+{
+  "name": "tv-dashboard",
+  "private": true,
+  "version": "1.0.0",
+  "description": "智能电视仪表盘：前端在 web-src/，服务器在 tools/serve.js",
+  "scripts": {
+    "thumbs": "node tools/videothumbs.js",
+    "build": "npm --prefix web-src run build",
+    "serve": "node --use-system-ca tools/serve.js"
+  }
+}

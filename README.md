@@ -4,7 +4,7 @@
 
 - **APK**（`app/`）：全屏 WebView 壳，去固定地址加载仪表盘
 - **仪表盘**（`web-src/` → `dist/`）：Vue 2.7 + Vite，构建产物由本机 `node tools/serve.js` 发出去
-- **改内容不用重编 APK**：`cd web-src && npm run build` 后，电视上按【菜单键】重新加载即可
+- **改内容不用重编 APK**：`npm run build` 后，电视上按【菜单键】重新加载即可
 
 ## 目录
 
@@ -88,10 +88,10 @@ node --use-system-ca tools/serve.js 9000  # 换端口
 
 **2. 改仪表盘**
 
-改 `web-src/` 里的文件，然后：
+改 `web-src/` 里的文件，然后（仓库根目录）：
 
 ```bash
-cd web-src && npm run build
+npm run build
 ```
 
 浏览器直接开 <http://laptop.local-ip.sh:8000/dash.html> 预览，电视上按【菜单键】重载。
@@ -424,12 +424,13 @@ POST /api/save/<app>       请求体是 JSON 对象，顶层字段合并后写�
 同一路径永远得到同一个 guid，直接拼 `.thumb/<guid>.jpg` 即可。前后端共用
 `tools/videoguid.js` 里的同一套算法，改路径会得到新 guid。
 
-- 生成：`node tools/videothumbs.js`（已有的跳过，只补新的；`--force` 全部重生成）。
+- 生成：`npm run thumbs`（= `node tools/videothumbs.js`，已有的跳过，只补新的；
+  `--force` 全部重生成）。
   走 Windows 资源管理器的 Shell 缩略图接口（`IShellItemImageFactory`），
   实现见 `tools/shellthumbs.ps1`，**不用 ffmpeg**。
 - **产生必须 ahead of run**：缩略图在跑之前就生成好，不是运行时补的——
-  `web-src/package.json` 里挂了 `prebuild`（`npm run build` 会先跑 `tools/videothumbs.js`），
-  所以构建出来的仪表盘用的永远是齐的缩略图。网页上仍拿不到图时（404 / 还没生成）用默认图顶着。
+  单独一个命令 `npm run thumbs`（仓库根目录），跑完再跑 app；
+  `npm run build` 不管缩略图。网页上仍拿不到图时（404 / 还没生成）用默认图顶着。
 - 缩略图不出库（`videos/*` 已 gitignore）。
 
 ### 为什么自己调 `play()`
