@@ -8,19 +8,17 @@
 
         <div class="clgrid">
             <div class="cl-wd" v-for="w in weekHeader" :key="w">{{ w }}</div>
-            <div v-for="(c, i) in cells" :key="'c' + i" class="cl-cell" :class="c ? c.cls : 'pad'">
-                <template v-if="c">
-                    <div class="cl-top">
-                        <span class="cl-num">{{ c.d }}</span>
-                        <span class="cl-lunar" v-if="c.lunar">{{ c.lunar }}</span>
+            <div v-for="(c, i) in cells" :key="'c' + i" class="cl-cell" :class="c.cls">
+                <div class="cl-top">
+                    <span class="cl-num">{{ c.d }}</span>
+                    <span class="cl-lunar" v-if="c.lunar">{{ c.lunar }}</span>
+                </div>
+                <div class="cl-items">
+                    <div v-for="(it, k) in c.items.slice(0, 2)" :key="k" class="cl-item" :class="it.kind">
+                        <i class="cl-dot"></i>{{ it.name }}
                     </div>
-                    <div class="cl-items">
-                        <div v-for="(it, k) in c.items.slice(0, 2)" :key="k" class="cl-item" :class="it.kind">
-                            <i class="cl-dot"></i>{{ it.name }}
-                        </div>
-                        <div v-if="c.items.length > 2" class="cl-item more">还有 {{ c.items.length - 2 }} 项</div>
-                    </div>
-                </template>
+                    <div v-if="c.items.length > 2" class="cl-item more">还有 {{ c.items.length - 2 }} 项</div>
+                </div>
             </div>
         </div>
 
@@ -41,49 +39,41 @@ export default {
         return {
             year: now.getFullYear(),
             month: now.getMonth() + 1,
-            days: [],
-            firstWeekday: 0,
+            raw: [],               // 服务器给的 42 格（含上/下个月的补位）
             weekHeader: ['日', '一', '二', '三', '四', '五', '六'],
             error: ''
         };
     },
     computed: {
-        /* 42 格：前面补上个月空位，后面补下个月空位 */
+        /* 服务器已经排好 42 格，这里只加样式类 */
         cells() {
-            const out = [];
-            let i;
-            for (i = 0; i < this.firstWeekday; i++) {
-                out.push(null);
-            }
             const today = new Date();
-            this.days.forEach((d) => {
+            return this.raw.map((d) => {
                 const cls = [];
+                if (d.out) {
+                    cls.push('out');
+                }
                 if (d.wd === 0 || d.wd === 6) {
                     cls.push('weekend');
                 }
-                const hol = d.items.filter((it) => it.kind === 'holiday');
-                const work = d.items.filter((it) => it.kind === 'workday');
-                if (hol.length) {
+                if (d.items.some((it) => it.kind === 'holiday')) {
                     cls.push('holiday');
                 }
-                if (work.length) {
+                if (d.items.some((it) => it.kind === 'workday')) {
                     cls.push('workday');
                 }
-                if (d.d === today.getDate() && this.month === today.getMonth() + 1 && this.year === today.getFullYear()) {
+                if (!d.out && d.d === today.getDate() && this.month === today.getMonth() + 1 &&
+                    this.year === today.getFullYear()) {
                     cls.push('today');
                 }
-                out.push({
+                return {
                     d: d.d,
                     // 平时不写农历；只有有人按农历过生日那天才标出来
                     lunar: d.items.some((it) => it.lunar) ? d.lunar : '',
                     items: d.items,
                     cls: cls.join(' ')
-                });
+                };
             });
-            while (out.length < 42) {
-                out.push(null);
-            }
-            return out;
         }
     },
     mounted() {
@@ -99,8 +89,7 @@ export default {
                 }
                 return r.json();
             }).then((data) => {
-                this.days = data.days || [];
-                this.firstWeekday = data.firstWeekday || 0;
+                this.raw = data.cells || [];
             }).catch((err) => {
                 this.error = '日历加载失败：' + (err && err.message ? err.message : err);
             });
@@ -246,6 +235,19 @@ export default {
 .cl-cell.today .cl-num {
     color: var(--accent);
     text-decoration: underline;
+}
+
+/* 上个月 / 下个月的补位日子：整体压成灰色（写在状态色之后，压得住它们） */
+.cl-cell.out .cl-num {
+    color: rgba(255, 255, 255, 0.28);
+}
+
+.cl-cell.out .cl-lunar {
+    color: rgba(255, 255, 255, 0.18);
+}
+
+.cl-cell.out .cl-items {
+    opacity: 0.45;
 }
 
 .cl-lunar {

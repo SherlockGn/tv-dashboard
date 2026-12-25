@@ -158,47 +158,86 @@ function birthdayMap(birthdays, year, month) {
 }
 
 /* ---------- 整月 ---------- */
+/** 月份归一化（month 可能是 0 或 13） */
+function normMonth(year, month) {
+    let y = year;
+    let m = month;
+    while (m < 1) {
+        m += 12;
+        y -= 1;
+    }
+    while (m > 12) {
+        m -= 12;
+        y += 1;
+    }
+    return { y: y, m: m };
+}
+
+/** 某一天：公历日号、星期、农历、当天的事项 */
+function dayInfo(bmap, ann, year, month, d, out) {
+    const key = ymd(year, month, d);
+    const items = [];
+    (holidayMap()[key] || []).forEach((h) => {
+        items.push({
+            kind: h.type === 'workingday' ? 'workday' : 'holiday',
+            name: h.type === 'workingday' ? h.name + '（班）' : h.name
+        });
+    });
+    (bmap[key] || []).forEach((b) => {
+        items.push({ kind: 'birthday', name: b.name + (b.lunar ? '（农历）' : ''), lunar: b.lunar });
+    });
+    (ann[month + '-' + d] || []).forEach((name) => items.push({ kind: 'anniversary', name: name }));
+    const l = Lunar.toLunar(year, month, d);
+    return {
+        d: d,
+        wd: new Date(year, month - 1, d).getDay(),
+        lunar: l[5] + l[6],
+        items: items,
+        out: !!out          // true = 上个月/下个月的日子，网页里画成灰色
+    };
+}
+
 /**
- * 某年某月的日历。
- * 返回：{year, month, firstWeekday, weekHeader, days:[{d, wd, lunarShort, lunar, items:[...]}]}
+ * 某年某月的日历，固定 42 格（7 列 × 6 行）。
+ * 首尾的空格用上个月末尾 / 下个月开头补齐，标成 out（灰色显示）。
+ * 返回：{year, month, weekHeader, cells:[{d, wd, lunar, items, out}]}
  * items 的 kind：holiday 放假 / workday 调休上班 / birthday 生日 / anniversary 纪念日
  */
 function monthData(birthdays, year, month) {
-    const hol = holidayMap();
-    const ann = anniversaryMap();
-    const bmap = birthdayMap(birthdays, year, month);
     const dim = new Date(year, month, 0).getDate();
-    const days = [];
+    const firstWeekday = new Date(year, month - 1, 1).getDay();
+    const prevDim = new Date(year, month - 1, 0).getDate();
+    const ann = anniversaryMap();
+    // 生日要算三个月：本月 + 上个月（补空格用） + 下个月（补空格用）
+    const prev = normMonth(year, month - 1);
+    const next = normMonth(year, month + 1);
+    const bmap = Object.assign(
+        {},
+        birthdayMap(birthdays, prev.y, prev.m),
+        birthdayMap(birthdays, year, month),
+        birthdayMap(birthdays, next.y, next.m)
+    );
+    const cells = [];
+
+    // 开头：上个月末尾几天
+    for (let i = firstWeekday - 1; i >= 0; i--) {
+        cells.push(dayInfo(bmap, ann, prev.y, prev.m, prevDim - i, true));
+    }
+    // 本月
     for (let d = 1; d <= dim; d++) {
-        const key = ymd(year, month, d);
-        const items = [];
-        (hol[key] || []).forEach((h) => {
-            items.push({
-                kind: h.type === 'workingday' ? 'workday' : 'holiday',
-                name: h.type === 'workingday' ? h.name + '（班）' : h.name
-            });
-        });
-        (bmap[key] || []).forEach((b) => {
-            items.push({ kind: 'birthday', name: b.name + (b.lunar ? '（农历）' : ''), lunar: b.lunar });
-        });
-        const an = ann[month + '-' + d] || [];
-        an.forEach((name) => items.push({ kind: 'anniversary', name: name }));
-        const l = Lunar.toLunar(year, month, d);
-        const wd = new Date(year, month - 1, d).getDay();
-        days.push({
-            d: d,
-            wd: wd,
-            lunarShort: l[2] === 1 ? l[5] : l[6],
-            lunar: l[5] + l[6],
-            items: items
-        });
+        cells.push(dayInfo(bmap, ann, year, month, d, false));
+    }
+    // 结尾：下个月开头几天，补满 42 格
+    let nd = 1;
+    while (cells.length < 42) {
+        cells.push(dayInfo(bmap, ann, next.y, next.m, nd, true));
+        nd++;
     }
     return {
         year: year,
         month: month,
-        firstWeekday: new Date(year, month - 1, 1).getDay(),
         weekHeader: ['日', '一', '二', '三', '四', '五', '六'],
-        days: days
+        cells: cells
     };
 }
 
