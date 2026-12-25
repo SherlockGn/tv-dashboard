@@ -444,10 +444,19 @@ export default {
                 if (!len) {
                     return;
                 }
-                if (name === 'LEFT' || name === 'UP') {
-                    this.appIndex = (this.appIndex - 1 + len) % len;
-                } else if (name === 'RIGHT' || name === 'DOWN') {
-                    this.appIndex = (this.appIndex + 1) % len;
+                // 每行 5 个（和 AppList.vue 的 59vw 宽度对应），左右在本行内绕圈，上下换行（保持列，末行短就靠到最后一个）
+                const COLS = 5;
+                const rows = Math.ceil(len / COLS);
+                const row = Math.floor(this.appIndex / COLS);
+                const col = this.appIndex % COLS;
+                if (name === 'LEFT' || name === 'RIGHT') {
+                    const start = row * COLS;
+                    const n = Math.min(start + COLS, len) - start;
+                    this.appIndex = start + (col + (name === 'RIGHT' ? 1 : -1) + n) % n;
+                } else if (name === 'UP' || name === 'DOWN') {
+                    const nr = (row + (name === 'DOWN' ? 1 : -1) + rows) % rows;
+                    const start = nr * COLS;
+                    this.appIndex = Math.min(start + col, Math.min(start + COLS, len) - 1);
                 } else if (name === 'CENTER' || name === 'PLAY_PAUSE') {
                     this.openApp(this.apps[this.appIndex]);
                 }
