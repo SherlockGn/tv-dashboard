@@ -427,8 +427,9 @@ POST /api/save/<app>       请求体是 JSON 对象，顶层字段合并后写�
 - 生成：`node tools/videothumbs.js`（已有的跳过，只补新的；`--force` 全部重生成）。
   走 Windows 资源管理器的 Shell 缩略图接口（`IShellItemImageFactory`），
   实现见 `tools/shellthumbs.ps1`，**不用 ffmpeg**。
-- **服务器启动时会自动补齐缺的缩略图**（`tools/serve.js` 启动时调 `ensureThumbs()`），
-  所以缩略图的产生总是 ahead of run；网页上拿不到图时（还没生成 / 404）用默认图顶着。
+- **产生必须 ahead of run**：缩略图在跑之前就生成好，不是运行时补的——
+  `web-src/package.json` 里挂了 `prebuild`（`npm run build` 会先跑 `tools/videothumbs.js`），
+  所以构建出来的仪表盘用的永远是齐的缩略图。网页上仍拿不到图时（404 / 还没生成）用默认图顶着。
 - 缩略图不出库（`videos/*` 已 gitignore）。
 
 ### 为什么自己调 `play()`

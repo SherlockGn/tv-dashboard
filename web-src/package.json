@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node ../tools/videothumbs.js",
     "build": "vite build"
   },
   "dependencies": {

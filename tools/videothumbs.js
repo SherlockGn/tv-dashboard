@@ -51,7 +51,10 @@ function walk(dir, out) {
 
 /**
  * 补齐缺失的缩略图（已有的跳过）。
- * 返回 { done, skipped, fail }；出错不抛，调用方（服务器）不该因为缩略图挂掉。
+ * 返回 { done, skipped, fail }；出错不抛，调用方不该因为缩略图挂掉。
+ *
+ * 这是「跑之前」的步骤，不是运行时兜底：缩略图必须在 app 起来之前就生成好，
+ * 挂在 web-src 的 prebuild 上（npm run build 会先跑它）。
  */
 function ensureThumbs(force) {
     if (!fs.existsSync(ROOT)) {
