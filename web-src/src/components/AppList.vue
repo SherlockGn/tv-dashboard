@@ -63,12 +63,13 @@ export default {
 }
 
 /* 每行最多 5 个（5 × 11.6vw = 58vw，留点余量防亚像素取整换行）。
- * 整块靠左排（12 个 app 排 5 + 5 + 2 三行，最后一行也贴左）。 */
+ * 整块保持原来的居中位置，行内靠左（短行贴第一列，不居中）。 */
 .al-grid {
     position: absolute;
     top: 12vw;
-    left: 2.6vw;
+    left: 50%;
     width: 59vw;
+    transform: translateX(-50%);
     text-align: left;
 }
 
