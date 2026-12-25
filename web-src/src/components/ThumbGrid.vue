@@ -99,15 +99,15 @@ export default {
             }
             let i = this.sel;
             const col = i % this.cols;
-            const lastRow = Math.floor((total - 1) / this.cols);
             if (delta === -1) {
                 if (col > 0) { i -= 1; }
             } else if (delta === 1) {
                 if (col < this.cols - 1 && i + 1 < total) { i += 1; }
             } else if (delta === -this.cols) {
-                if (Math.floor(i / this.cols) > 0) { i -= this.cols; }
+                // 跨行：目标格子得真的存在（最后一行不满时不能跳到空位上）
+                if (i - this.cols >= 0) { i -= this.cols; }
             } else if (delta === this.cols) {
-                if (Math.floor(i / this.cols) < lastRow) { i += this.cols; }
+                if (i + this.cols < total) { i += this.cols; }
             }
             this.sel = i;
             this.scrollToSel();
