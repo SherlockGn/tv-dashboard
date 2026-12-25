@@ -3,7 +3,6 @@
         <div class="chead">
             <span class="ctitle">{{ month }} 月</span>
             <span class="cyear">{{ year }} 年</span>
-            <span class="clunar">{{ lunarInfo }}</span>
             <span class="chint">▲ 上个月　▼ 下个月</span>
         </div>
 
@@ -13,7 +12,7 @@
                 <template v-if="c">
                     <div class="cl-top">
                         <span class="cl-num">{{ c.d }}</span>
-                        <span class="cl-lunar">{{ c.lunarShort }}</span>
+                        <span class="cl-lunar" v-if="c.lunar">{{ c.lunar }}</span>
                     </div>
                     <div class="cl-items">
                         <div v-for="(it, k) in c.items.slice(0, 2)" :key="k" class="cl-item" :class="it.kind">
@@ -73,17 +72,18 @@ export default {
                 if (d.d === today.getDate() && this.month === today.getMonth() + 1 && this.year === today.getFullYear()) {
                     cls.push('today');
                 }
-                out.push({ d: d.d, lunarShort: d.lunarShort, items: d.items, cls: cls.join(' ') });
+                out.push({
+                    d: d.d,
+                    // 平时不写农历；只有有人按农历过生日那天才标出来
+                    lunar: d.items.some((it) => it.lunar) ? d.lunar : '',
+                    items: d.items,
+                    cls: cls.join(' ')
+                });
             });
             while (out.length < 42) {
                 out.push(null);
             }
             return out;
-        },
-        /* 标题右边显示这个月的中文（比如 丙午年 冬月） */
-        lunarInfo() {
-            const first = this.days[0];
-            return first ? first.lunar : '';
         }
     },
     mounted() {
@@ -222,6 +222,7 @@ export default {
 .cl-top {
     display: flex;
     align-items: baseline;
+    justify-content: center;
 }
 
 .cl-num {
@@ -256,6 +257,7 @@ export default {
 
 .cl-items {
     margin-top: 0.15vw;
+    text-align: center;
 }
 
 .cl-item {
