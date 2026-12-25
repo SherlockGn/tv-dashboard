@@ -39,8 +39,8 @@
  */
 const APP_KEY = 'g2048';
 const N = 4;
-const CELL = 9.9;         // 一格的边长（vw）
-const GAP = 0.7;          // 格间距（vw）
+const CELL = 17.6;        // 一格的边长（vh）
+const GAP = 1.24;         // 格间距（vh）
 const PITCH = CELL + GAP;
 
 /* 底色都压得比较暗，数字一律白色（电视上不靠颜色说事） */
@@ -260,16 +260,16 @@ export default {
             const r = Math.floor(k / N);
             const c = k % N;
             return {
-                width: CELL + 'vw',
-                height: CELL + 'vw',
-                transform: 'translate(' + (c * PITCH + GAP) + 'vw,' + (r * PITCH + GAP) + 'vw)'
+                width: CELL + 'vh',
+                height: CELL + 'vh',
+                transform: 'translate(' + (c * PITCH + GAP) + 'vh,' + (r * PITCH + GAP) + 'vh)'
             };
         },
         tileStyle(t) {
             return {
-                width: CELL + 'vw',
-                height: CELL + 'vw',
-                transform: 'translate(' + (t.c * PITCH + GAP) + 'vw,' + (t.r * PITCH + GAP) + 'vw)'
+                width: CELL + 'vh',
+                height: CELL + 'vh',
+                transform: 'translate(' + (t.c * PITCH + GAP) + 'vh,' + (t.r * PITCH + GAP) + 'vh)'
             };
         },
         sizeOf(v) {
@@ -346,8 +346,8 @@ export default {
     top: 0;
     left: 0;
     right: 0;
-    height: 5.5vw;
-    padding: 1.8vw 2.6vw 0 2.6vw;
+    height: 9.8vh;
+    padding: 1.4vh 2.6vw 0 2.6vw;
     display: flex;
     align-items: baseline;
 }
@@ -373,13 +373,14 @@ export default {
     color: var(--ink-1);
 }
 
-/* 盘：4×9.9 + 4×0.7 = 42.4vw 见方 */
+/* 盘：4×17.6 + 4×1.24 = 75.4vh 见方。
+   盘面按 vh 定尺寸（电视是 16:9，vh 和 vw 一样；窗口比 16:9 宽的时候盘面会缩，不会掉到屏幕下面） */
 .g8-board {
     position: absolute;
-    top: 7.5vw;
+    top: 13.3vh;
     left: 8vw;
-    width: 42.4vw;
-    height: 42.4vw;
+    width: 75.4vh;
+    height: 75.4vh;
 }
 
 .g8-slot {
@@ -413,12 +414,12 @@ export default {
     color: #fff;
 }
 
-.g8-in.s0 { font-size: 24px; font-size: 2.4vw; }
-.g8-in.s1 { font-size: 21px; font-size: 2.1vw; }
-.g8-in.s2 { font-size: 18px; font-size: 1.8vw; }
-.g8-in.s3 { font-size: 15px; font-size: 1.5vw; }
-.g8-in.s4 { font-size: 13px; font-size: 1.25vw; }
-.g8-in.s5 { font-size: 11px; font-size: 1.1vw; }
+.g8-in.s0 { font-size: 24px; font-size: 4.3vh; }
+.g8-in.s1 { font-size: 21px; font-size: 3.8vh; }
+.g8-in.s2 { font-size: 18px; font-size: 3.3vh; }
+.g8-in.s3 { font-size: 15px; font-size: 2.8vh; }
+.g8-in.s4 { font-size: 13px; font-size: 2.3vh; }
+.g8-in.s5 { font-size: 11px; font-size: 2vh; }
 
 .g8-in.pop {
     animation: g8pop 150ms ease-out;
@@ -433,7 +434,7 @@ export default {
 .g8-side {
     position: absolute;
     top: 9vw;
-    left: 54vw;
+    left: calc(8vw + 77vh);
     width: 30vw;
 }
 
@@ -498,8 +499,8 @@ export default {
 /* 达成 2048：写在右边空着的栏里 */
 .g8-won {
     position: absolute;
-    top: 23vw;
-    left: 54vw;
+    top: 41vh;
+    left: calc(8vw + 77vh);
     width: 30vw;
     font-size: 13px;
     font-size: 1.3vw;

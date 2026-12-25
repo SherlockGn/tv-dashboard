@@ -33,8 +33,8 @@
 const APP_KEY = 'memory';
 const N = 4;
 const PAIRS = 8;
-const CARD = 9.6;         // 一张牌的边长（vw）
-const GAP = 0.8;          // 牌间距（vw）
+const CARD = 17;           // 一张牌的边长（vh）
+const GAP = 1.4;           // 牌间距（vh）
 const PITCH = CARD + GAP;
 
 export default {
@@ -218,9 +218,9 @@ export default {
             const r = Math.floor(i / N);
             const c = i % N;
             return {
-                width: CARD + 'vw',
-                height: CARD + 'vw',
-                transform: 'translate(' + (c * PITCH + GAP) + 'vw,' + (r * PITCH + GAP) + 'vw)'
+                width: CARD + 'vh',
+                height: CARD + 'vh',
+                transform: 'translate(' + (c * PITCH + GAP) + 'vh,' + (r * PITCH + GAP) + 'vh)'
             };
         },
         /* ---------- 按键 ---------- */
@@ -272,8 +272,8 @@ export default {
     top: 0;
     left: 0;
     right: 0;
-    height: 5.5vw;
-    padding: 1.8vw 2.6vw 0 2.6vw;
+    height: 9.8vh;
+    padding: 1.4vh 2.6vw 0 2.6vw;
     display: flex;
     align-items: baseline;
 }
@@ -299,14 +299,15 @@ export default {
     color: var(--ink-1);
 }
 
-/* 牌阵：4×9.6 + 4×0.8 = 41.6vw 见方 */
+/* 牌阵：4×17 + 4×1.4 = 73.6vh 见方。
+   盘面按 vh 定尺寸（电视是 16:9，vh 和 vw 一样；窗口比 16:9 宽的时候盘面会缩，不会掉到屏幕下面） */
 .mm-board {
     position: absolute;
-    top: 8vw;
+    top: 14vh;
     left: 50%;
-    margin-left: -20.8vw;
-    width: 41.6vw;
-    height: 41.6vw;
+    margin-left: -37vh;
+    width: 74vh;
+    height: 74vh;
 }
 
 .mm-card {
@@ -340,13 +341,13 @@ export default {
 .mm-face {
     font-family: var(--font-num);
     font-size: 22px;
-    font-size: 2.2vw;
+    font-size: 4vh;
     color: var(--ink-1);
 }
 
 .mm-back {
-    width: 2.4vw;
-    height: 2.4vw;
+    width: 4.3vh;
+    height: 4.3vh;
     border-radius: 50%;
     border: 1px solid rgba(255, 255, 255, 0.22);
     display: block;

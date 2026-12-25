@@ -490,8 +490,8 @@ export default {
     top: 0;
     left: 0;
     right: 0;
-    height: 5.5vw;
-    padding: 1.8vw 2.6vw 0 2.6vw;
+    height: 9.8vh;
+    padding: 1.4vh 2.6vw 0 2.6vw;
     display: flex;
     align-items: baseline;
 }
@@ -517,19 +517,20 @@ export default {
     color: var(--ink-1);
 }
 
-/* 场地：210×420 CSS 像素 */
+/* 场地：210×420 CSS 像素。
+   盘面按 vh 定尺寸（电视是 16:9，vh 和 vw 一样；窗口比 16:9 宽的时候盘面会缩，不会掉到屏幕下面） */
 .tr-board {
     position: absolute;
-    top: 6.5vw;
+    top: 11.5vh;
     left: 8vw;
-    width: 21.9vw;
-    height: 43.8vw;
+    width: 39vh;
+    height: 78vh;
 }
 
 .tr-side {
     position: absolute;
     top: 7vw;
-    left: 34vw;
+    left: calc(8vw + 41vh);
     width: 24vw;
 }
 
