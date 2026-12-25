@@ -8,6 +8,7 @@ import G2048App from './G2048App.vue';
 import MemoryApp from './MemoryApp.vue';
 import GomokuApp from './GomokuApp.vue';
 import CalendarPuzzleApp from './CalendarPuzzleApp.vue';
+import CalendarApp from './CalendarApp.vue';
 
 /* 应用注册表：加一个 app 就在这加一项。
  * 每项：{ id, name, icon(内联 SVG 字符串), component }
@@ -111,5 +112,17 @@ export const APPS = [
             '<rect x="24" y="25" width="6" height="6" rx="1.4" stroke="currentColor" stroke-width="2"/>' +
             '<rect x="12" y="34" width="6" height="5" rx="1.4" stroke="currentColor" stroke-width="2"/></svg>',
         component: CalendarPuzzleApp
+    },
+    {
+        id: 'calendar',
+        name: '日历',
+        icon: '<svg viewBox="0 0 48 48" fill="none">' +
+            '<rect x="6" y="9" width="36" height="33" rx="4" stroke="currentColor" stroke-width="2.4"/>' +
+            '<path d="M6 19h36M15 5v8M33 5v8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' +
+            '<circle cx="15" cy="27" r="2.2" fill="currentColor"/>' +
+            '<circle cx="24" cy="27" r="2.2" fill="currentColor"/>' +
+            '<circle cx="33" cy="27" r="2.2" fill="currentColor"/>' +
+            '<circle cx="15" cy="35" r="2.2" fill="currentColor"/></svg>',
+        component: CalendarApp
     }
 ];

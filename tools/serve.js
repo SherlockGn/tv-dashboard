@@ -16,6 +16,7 @@ const vm = require('vm');
 const weather = require('./weather');
 const photos = require('./photos');
 const gomoku = require('./gomoku');
+const calendar = require('./calendar');
 const { videoGuid } = require('./videoguid');
 
 const ROOT = path.join(__dirname, '..', 'dist'); // Vue 构建产物（web-src/ → npm run build）
@@ -27,7 +28,9 @@ const PORT = Number(process.argv[2]) || 8000;
 const BIRTHDAY_API = process.env.BIRTHDAY_API || 'http://127.0.0.1:2999';
 
 // 农历换算（来自 birthday 项目，用农历过生日的人需要）
-vm.runInThisContext(fs.readFileSync(path.join(__dirname, 'lunar.js'), 'utf8'));
+if (typeof Lunar === 'undefined') {
+    vm.runInThisContext(fs.readFileSync(path.join(__dirname, 'lunar.js'), 'utf8'));
+}
 
 const MIME = {
     '.html': 'text/html; charset=utf-8',
@@ -357,6 +360,22 @@ const server = http.createServer((req, res) => {
         const action = urlPath.slice('/api/pb/'.length);
         const qs = new URLSearchParams(req.url.split('?')[1] || '');
         photos.handle(req, res, action, qs);
+        return;
+    }
+
+    // 日历：/api/calendar?year=2026&month=12 —— 整月的生日 / 纪念日 / 节假日 / 调休
+    if (urlPath === '/api/calendar') {
+        const qs = new URLSearchParams(req.url.split('?')[1] || '');
+        const now = new Date();
+        const year = Number(qs.get('year')) || now.getFullYear();
+        let month = Number(qs.get('month')) || now.getMonth() + 1;
+        if (month < 1) { month = 12; }
+        if (month > 12) { month = 1; }
+        // 生日服务挂了就只显示纪念日和节假日，别让整个日历打不开
+        httpGetJson(BIRTHDAY_API + '/api/birthdays').then(
+            (list) => sendJson(res, 200, calendar.monthData(list, year, month)),
+            () => sendJson(res, 200, calendar.monthData([], year, month))
+        );
         return;
     }
 
