@@ -2,6 +2,9 @@
 /**
  * 给 videos/ 下所有 .webm 生成缩略图，平铺放到 videos/.thumb/<guid>.jpg
  *
+ * 缩略图不用 ffmpeg，走 Windows 资源管理器的 Shell 缩略图接口（IShellItemImageFactory），
+ * 见同目录 shellthumbs.ps1。
+ *
  * 文件名 guid 由视频的相对路径算出来（如 "动画/Sleeping bunnies.webm" → md5 → 标准 UUID 格式），
  * 所以查找是 O(1)、不用索引文件：同一路径永远得到同一个 guid，直接拼 .thumb/<guid>.jpg 即可。
  * 改视频名 / 挪文件夹会得到新 guid，重跑脚本就补上。
@@ -10,15 +13,16 @@
  *   --force  已有的缩略图也重新生成
  */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const { spawnSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', 'videos');
 const OUT = path.join(ROOT, '.thumb');
-const FFMPEG = process.env.FFMPEG || 'ffmpeg';
+const PS1 = path.join(__dirname, 'shellthumbs.ps1');
 const FORCE = process.argv.indexOf('--force') >= 0;
-const CONC = 3;
+const W = 480, H = 270;
 
 /** 相对路径 → 确定性 guid（uuid 格式，md5 派生） */
 function guidOf(rel) {
@@ -45,56 +49,46 @@ function walk(dir, out) {
     return out;
 }
 
-function runOne(rel) {
-    return new Promise((resolve) => {
-        const src = path.join(ROOT, rel);
-        const dst = path.join(OUT, guidOf(rel) + '.jpg');
-        if (!FORCE && fs.existsSync(dst) && fs.statSync(dst).size > 0) {
-            resolve('skip');
-            return;
+if (!fs.existsSync(ROOT)) { console.log('没有 videos/ 目录'); process.exit(1); }
+fs.mkdirSync(OUT, { recursive: true });
+const files = walk(ROOT, []).sort();
+let skipped = 0;
+const todo = [];
+files.forEach((rel) => {
+    const out = path.join(OUT, guidOf(rel) + '.jpg');
+    if (!FORCE && fs.existsSync(out) && fs.statSync(out).size > 0) {
+        skipped++;
+        return;
+    }
+    todo.push({ in: path.join(ROOT, rel), out: out, rel: rel });
+});
+console.log('找到 ' + files.length + ' 个 webm：跳过 ' + skipped + '，要生成 ' + todo.length);
+if (todo.length) {
+    const list = path.join(os.tmpdir(), 'videothumbs-' + process.pid + '.json');
+    fs.writeFileSync(list, JSON.stringify(todo), 'utf8');
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', PS1,
+        '-List', list, '-W', String(W), '-H', String(H)], { encoding: 'utf8' });
+    try { fs.unlinkSync(list); } catch (err) { /* ignore */ }
+    let fail = 0, done = 0;
+    (r.stdout || '').split(/\r?\n/).forEach((line) => {
+        if (line.indexOf('done ') === 0) {
+            const t = todo[parseInt(line.slice(5), 10)];
+            if (!t) { return; }
+            done++;
+            console.log('生成 ' + t.rel + ' → ' + path.basename(t.out));
+        } else if (line.indexOf('FAIL ') === 0) {
+            fail++;
+            const m = /^FAIL (\d+)(.*)$/.exec(line);
+            console.log('失败 ' + (m && todo[+m[1]] ? todo[+m[1]].rel : line) + (m ? m[2] : ''));
         }
-        const tmp = dst + '.tmp.jpg';
-        const tryAt = (ss) => new Promise((res) => {
-            try { if (fs.existsSync(tmp)) { fs.unlinkSync(tmp); } } catch (err) { /* ignore */ }
-            const p = spawn(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-ss', String(ss),
-                '-i', src, '-frames:v', '1', '-vf', 'scale=480:-2', '-q:v', '4', '-y', tmp]);
-            let err = '';
-            p.stderr.on('data', (d) => { err += d; });
-            p.on('error', () => res({ ok: false, ss: -1 }));
-            p.on('close', (code) => {
-                const ok = code === 0 && fs.existsSync(tmp) && fs.statSync(tmp).size > 0;
-                res({ ok: ok, msg: err.trim() });
-            });
-        });
-        Promise.resolve().then(async () => {
-            let r = await tryAt(2);
-            if (!r.ok && r.ss !== -1) { r = await tryAt(0); }
-            if (!r.ok) {
-                console.log('失败: ' + rel + (r.msg ? ' — ' + r.msg.split('\n').pop() : ''));
-                resolve('fail');
-                return;
-            }
-            fs.renameSync(tmp, dst);
-            resolve('done');
-        });
     });
+    if (r.status !== 0 || fail) {
+        if (r.stderr) { console.log(r.stderr.trim()); }
+        if (!fail) { console.log('powershell 退出码 ' + r.status); }
+        console.log('成功 ' + done + '，失败 ' + (fail || (todo.length - done)));
+        process.exit(1);
+    }
+    console.log('完成：新生成 ' + done + '，跳过 ' + skipped + ' → ' + OUT);
+} else {
+    console.log('都齐了 → ' + OUT);
 }
-
-(async () => {
-    if (!fs.existsSync(ROOT)) { console.log('没有 videos/ 目录'); process.exit(1); }
-    fs.mkdirSync(OUT, { recursive: true });
-    const files = walk(ROOT, []).sort();
-    console.log('找到 ' + files.length + ' 个 webm');
-    let next = 0; const stat = { done: 0, skip: 0, fail: 0 };
-    const worker = async () => {
-        while (next < files.length) {
-            const rel = files[next++];
-            const r = await runOne(rel);
-            stat[r] = (stat[r] || 0) + 1;
-            if (r !== 'skip') { console.log((r === 'done' ? '生成 ' : '失败 ') + rel + ' → ' + guidOf(rel) + '.jpg'); }
-        }
-    };
-    await Promise.all(Array.from({ length: CONC }, worker));
-    console.log('完成：新生成 ' + stat.done + '，跳过 ' + stat.skip + '，失败 ' + stat.fail + ' → ' + OUT);
-    if (stat.fail) { process.exit(1); }
-})();
