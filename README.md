@@ -209,13 +209,11 @@ APK 里没有仪表盘内容可退回，所以服务器不通时会显示一个�
 ## 编译与发布
 
 本机没有 JDK/Android SDK，编译走 GitHub Actions：
+- **CI**（`ci.yml`）：每次 push 跑，artifact 里有 APK
+- **Release**（`release.yml`）：每次 push 到 `main` 自动发布，不用推 tag。release 固定挂在 `latest` 这个 tag 上，
+  标题和说明里的版本用 commit id（`TV Dashboard <短sha>`）；旧的其他 release（连同 tag）会被删掉，只留 `latest` 一个。
 
-```bash
-git push                                  # 跑 CI，artifact 里有 APK
-git tag v0.2.0 && git push origin v0.2.0 # 跑 Release，建 release 并上传 APK
-```
-
-Release workflow 会**删掉除当前版本外的所有 release**（连同它们的 tag），只留最新一个。
+下载固定地址：https://github.com/SherlockGn/tv-dashboard/releases/tag/latest
 
 ## 装到电视
 
