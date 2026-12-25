@@ -56,6 +56,7 @@ tools/
 ├── gomoku.js          五子棋 AI：无状态封装 Rapfi 引擎（/api/gomoku/move）
 ├── calendar-verify.mjs 校验日历拼图：2604 个日期组合是否都有解
 ├── calendar.js        日历后端：整月的生日/纪念日/节假日/调休 + 农历（零依赖）
+├── gen-holidays.js    更新 holidays.json：从 npm 拉最新 chinese-holidays 重新生成
 ├── mkthumbs.js       批量预热缩略图（走 share-my-file 的 /api/thumb）
 ├── lunar.js           农历换算（来自 birthday 项目，算农历生日用）
 ├── transcode.js       视频转码：任意格式 → VP9/WebM
@@ -217,7 +218,7 @@ TVDash 服务器去它那里取，电视只访问 TVDash 的 8000 端口。
 - **纪念日**：仓库根目录 `anniversaries.json`（公历，每次请求现读）。
 - **节假日和调休**：仓库根目录 `holidays.json`，来自 npm 包 `chinese-holidays`（MIT），
   覆盖 2016-2027：`type: "holiday"` 是放假，`type: "workingday"` 是调休上班日。
-  更新数据：装一次那个包，把它的 `data/*.json` 合成仓库根目录的 `holidays.json` 即可。
+  更新数据：`npm run holidays`（从 npm registry 拉最新的 chinese-holidays 重新生成 `holidays.json`；改完要到服务器进程重启后才生效）。
 - **农历**：`tools/lunar.js`。
 
 2999 连不上时日历照常显示（只是没有生日），不会整个打不开。
