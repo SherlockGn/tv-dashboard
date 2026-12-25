@@ -2,6 +2,7 @@
     <section class="cplayer">
         <div class="cp-head">
             <span class="cp-title">日历拼图</span>
+            <span class="cp-mode" :class="mode">{{ modeName }}</span>
             <span class="cp-info">
                 <span v-if="todayLabel">{{ todayLabel }}</span>
                 <span v-if="streak > 0"> · 连续 <b>{{ streak }}</b> 天</span>
@@ -29,7 +30,7 @@
             <!-- 拼图清单 -->
             <div class="cp-tray">
                 <div v-for="(p, i) in pieces" :key="p.id" class="cp-chip"
-                     :class="{ sel: i === sel, done: used[i] }">
+                     :class="{ sel: i === sel, done: used[i], tray: mode === 'select' && i === traySel }">
                     <span class="cp-mini" :style="miniStyle(i)">
                         <span v-for="(c, j) in miniCells(i)" :key="j" class="cp-mcell"
                               :style="{ left: c[0] * miniPx(i) + 'px', top: c[1] * miniPx(i) + 'px',
@@ -48,6 +49,7 @@
             <div class="cp-over-hint">按 OK 继续玩 · 返回退出</div>
         </div>
 
+        <div v-if="msg" class="cp-msg">{{ msg }}</div>
         <div class="cp-hint">{{ hint }}</div>
     </section>
 </template>
@@ -75,6 +77,9 @@ export default {
             blocks: [],          // 每块的当前形状 + 位置
             used: [],            // 每块是否已放下
             sel: 0,              // 手里拿着第几块
+            traySel: 0,          // 选择模式里清单上高亮的是第几块
+            mode: 'place',       // place 摆放 / transform 变换 / select 选择
+            msg: '',             // 临时提示（比如「这里放不下」）
             cell: 30,            // 一格多少像素
             mini: 9,             // 清单里缩略图的一格多少像素
             done: false,
@@ -113,11 +118,19 @@ export default {
             if (this.done) {
                 return window.__tvHost ? 'OK 再玩一次 · 返回退出' : '回车再玩一次 · Esc 退出';
             }
-            if (!window.__tvHost) {
-                /* 电脑上用键盘 */
-                return '方向键移动 · 回车旋转 · 按住回车翻转 · P 换块 · Esc 退出';
+            const pc = !window.__tvHost;
+            const ok = pc ? '回车' : 'OK';
+            const hold = pc ? '按住回车' : '长按 OK';
+            if (this.mode === 'transform') {
+                return '←→ 旋转 · ↑↓ 翻转 · ' + ok + ' 放下 · ' + hold + ' 选块';
             }
-            return '方向键移动 · OK 旋转 · 长按 OK 翻转 · 播放键换块 · 返回退出';
+            if (this.mode === 'select') {
+                return '方向键选块 · ' + ok + ' 拿起 · ' + hold + ' 摆放';
+            }
+            return '方向键移动 · ' + ok + ' 放下 · ' + hold + ' 变换';
+        },
+        modeName() {
+            return { place: '摆放', transform: '变换', select: '选择' }[this.mode] || '';
         }
     },
     mounted() {
@@ -213,6 +226,9 @@ export default {
             });
             this.used = this.pieces.map(() => false);
             this.sel = 0;
+            this.traySel = 0;
+            this.mode = 'place';
+            this.msg = '';
             this.done = false;
             this.fitPiece(0);
             this.refresh();
@@ -409,55 +425,153 @@ export default {
                 top: b.top + 'px'
             };
         },
-        /* ---------- 按键 ---------- */
+        /* ---------- 按键 ----------
+         * 遥控器只有方向键 + OK + 长按 OK + 返回，没有播放键，所以分三种模式：
+         *   摆放：方向键移动手里的块，OK 放下（放下后自动拿下一块）
+         *   变换：←→ 旋转 90°，↑↓ 翻转，OK 放下
+         *   选择：方向键在右边清单里选块，OK 拿起
+         * 长按 OK 在三种模式之间循环：摆放 → 变换 → 选择 → 摆放
+         */
         handleKey(name) {
             if (this.done) {
-                if (name === 'CENTER' || name === 'PLAY_PAUSE') {
+                if (name === 'CENTER' || name === 'LONG_CENTER') {
                     this.newPuzzle();
                 }
                 return true;
             }
-            if (name === 'LEFT' || name === 'RIGHT' || name === 'UP' || name === 'DOWN') {
-                const b = this.blocks[this.sel];
-                const dx = name === 'LEFT' ? -1 : name === 'RIGHT' ? 1 : 0;
-                const dy = name === 'UP' ? -1 : name === 'DOWN' ? 1 : 0;
-                const ox = b.x;
-                const oy = b.y;
-                b.x += dx;
-                b.y += dy;
-                if (!this.pieceValid(b, this.sel)) {
-                    b.x = ox;
-                    b.y = oy;
+            /* 长按 OK：切模式 */
+            if (name === 'LONG_CENTER') {
+                this.mode = this.mode === 'place' ? 'transform' : (this.mode === 'transform' ? 'select' : 'place');
+                if (this.mode === 'select') {
+                    this.traySel = this.sel;
                 }
-                this.refresh();
+                return true;
+            }
+            if (this.mode === 'select') {
+                return this.handleSelectKey(name);
+            }
+            if (name === 'LEFT' || name === 'RIGHT' || name === 'UP' || name === 'DOWN') {
+                if (this.mode === 'transform') {
+                    this.transformPiece(name);
+                } else {
+                    this.moveHeld(name);
+                }
                 return true;
             }
             if (name === 'CENTER') {
-                const b = this.blocks[this.sel];
-                b.rot = (b.rot + 1) % 4;
-                if (!this.fitPiece(this.sel)) {
-                    b.rot = (b.rot + 3) % 4;
-                }
-                this.refresh();
-                return true;
-            }
-            if (name === 'LONG_CENTER') {
-                const b = this.blocks[this.sel];
-                b.flip = !b.flip;
-                if (!this.fitPiece(this.sel)) {
-                    b.flip = !b.flip;
-                }
-                this.refresh();
-                return true;
-            }
-            if (name === 'PLAY_PAUSE') {
-                this.used[this.sel] = true;
-                this.sel = (this.sel + 1) % this.blocks.length;
-                this.fitPiece(this.sel);
-                this.refresh();
+                this.placeHeld();
                 return true;
             }
             return true;
+        },
+        /* 选择模式：上下左右在右边清单（两列）里选块 */
+        handleSelectKey(name) {
+            const cols = 2;
+            const rows = Math.ceil(this.pieces.length / cols);
+            let row = Math.floor(this.traySel / cols);
+            let col = this.traySel % cols;
+            if (name === 'LEFT') {
+                if (col > 0) {
+                    col--;
+                }
+            } else if (name === 'RIGHT') {
+                if (col < cols - 1 && this.traySel + 1 < this.pieces.length) {
+                    col++;
+                }
+            } else if (name === 'UP') {
+                if (row > 0) {
+                    row--;
+                }
+            } else if (name === 'DOWN') {
+                if (row < rows - 1 && this.traySel + cols < this.pieces.length) {
+                    row++;
+                }
+            } else if (name === 'CENTER') {
+                this.pickUp(this.traySel);
+                return true;
+            }
+            this.traySel = row * cols + col;
+            return true;
+        },
+        /* 移动手里的块 */
+        moveHeld(name) {
+            const b = this.blocks[this.sel];
+            const dx = name === 'LEFT' ? -1 : name === 'RIGHT' ? 1 : 0;
+            const dy = name === 'UP' ? -1 : name === 'DOWN' ? 1 : 0;
+            const ox = b.x;
+            const oy = b.y;
+            b.x += dx;
+            b.y += dy;
+            if (!this.pieceValid(b, this.sel)) {
+                b.x = ox;
+                b.y = oy;
+            }
+            this.refresh();
+        },
+        /* 变换模式：←→ 旋转，↑↓ 翻转 */
+        transformPiece(name) {
+            const b = this.blocks[this.sel];
+            const turn = name === 'RIGHT' ? 1 : name === 'LEFT' ? 3 : 0;
+            if (turn) {
+                b.rot = (b.rot + turn) % 4;
+            } else {
+                b.flip = !b.flip;
+            }
+            if (!this.fitPiece(this.sel)) {
+                /* 转不开就还原 */
+                if (turn) {
+                    b.rot = (b.rot + (turn === 1 ? 3 : 1)) % 4;
+                } else {
+                    b.flip = !b.flip;
+                }
+                this.flash('这里转不开');
+            }
+            this.refresh();
+        },
+        /* 放下手里的块 */
+        placeHeld() {
+            const b = this.blocks[this.sel];
+            if (!this.pieceValid(b, this.sel)) {
+                this.flash('这里放不下');
+                return;
+            }
+            this.used = this.used.map((u, i) => (i === this.sel ? true : u));
+            /* 放下后自动拿下一块还没放的 */
+            let next = -1;
+            for (let i = 0; i < this.blocks.length; i++) {
+                if (!this.used[i]) {
+                    next = i;
+                    break;
+                }
+            }
+            if (next >= 0) {
+                this.sel = next;
+                this.traySel = next;
+                this.fitPiece(next);
+            }
+            this.refresh();
+        },
+        /* 选择模式：拿起某一块（盘上放着的先拿下来），拿起来就回摆放模式 */
+        pickUp(idx) {
+            if (idx === this.sel) {
+                this.mode = 'place';
+                return;
+            }
+            this.used = this.used.map((u, i) => (i === idx ? false : u));
+            this.sel = idx;
+            this.traySel = idx;
+            this.mode = 'place';
+            this.fitPiece(idx);
+            this.refresh();
+        },
+        flash(msg) {
+            this.msg = msg;
+            if (this._msgTimer) {
+                clearTimeout(this._msgTimer);
+            }
+            this._msgTimer = setTimeout(() => {
+                this.msg = '';
+            }, 1500);
         },
         handleBack() {
             return false;
@@ -504,6 +618,28 @@ export default {
     font-size: 12px;
     font-size: 1.25vw;
     color: var(--ink-2);
+}
+
+/* 当前模式 */
+.cp-mode {
+    margin-left: 1.4vw;
+    padding: 0.1vw 0.9vw;
+    border: 1px solid var(--accent);
+    border-radius: 0.4vw;
+    font-size: 11px;
+    font-size: 1.05vw;
+    letter-spacing: 0.15em;
+    color: var(--ink-1);
+}
+
+.cp-mode.transform {
+    border-color: #e07a5f;
+    color: #f0a58f;
+}
+
+.cp-mode.select {
+    border-color: #6b8f3a;
+    color: #a8c97a;
 }
 
 .cp-info b {
@@ -638,6 +774,12 @@ export default {
     opacity: 0.45;
 }
 
+/* 选择模式里清单上高亮的那一块 */
+.cp-chip.tray {
+    border-color: #a8c97a;
+    box-shadow: 0 0 0 2px rgba(168, 201, 122, 0.45);
+}
+
 .cp-chip-name {
     font-size: 12px;
     font-size: 1.15vw;
@@ -717,5 +859,17 @@ export default {
     font-size: 1.1vw;
     color: var(--ink-3);
     letter-spacing: 0.12em;
+}
+
+/* 临时提示 */
+.cp-msg {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 3.6vw;
+    text-align: center;
+    font-size: 12px;
+    font-size: 1.15vw;
+    color: #e0605a;
 }
 </style>
