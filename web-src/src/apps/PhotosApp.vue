@@ -8,7 +8,7 @@
         <!-- 浏览：一格一个文件夹/图片 -->
         <div v-if="mode === 'browse'" class="ph-grid" ref="grid" @scroll="onScroll">
             <div v-if="!items.length && !loading" class="ph-empty">这里没有图片</div>
-            <div v-for="(it, i) in items" :key="it.key" class="ph-cell" :class="{ sel: i === sel }">
+            <div v-for="(it, i) in items" :key="it.key" class="ph-cell" :class="{ sel: i === sel, dir: it.kind === 'dir' }">
                 <div class="ph-thumb">
                     <template v-if="it.kind === 'dir'">
                         <span class="ph-dir-icon">
@@ -362,6 +362,12 @@ export default {
     align-items: center;
     justify-content: center;
     overflow: hidden;
+}
+
+.ph-cell.dir .ph-thumb {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--hairline);
+    border-radius: 0.5vw;
 }
 
 .ph-cell.sel .ph-thumb {
