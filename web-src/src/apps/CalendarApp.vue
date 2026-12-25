@@ -3,7 +3,7 @@
         <div class="chead">
             <span class="ctitle">{{ month }} 月</span>
             <span class="cyear">{{ year }} 年</span>
-            <span class="chint">▲ 上个月　▼ 下个月</span>
+            <span class="chint">▲ 上个月　▼ 下个月　OK 回到本月</span>
         </div>
 
         <div class="clgrid">
@@ -108,6 +108,17 @@ export default {
             this.year = y;
             this.load();
         },
+        /* OK：回到今天所在的月份 */
+        goToday() {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = now.getMonth() + 1;
+            if (this.year !== y || this.month !== m) {
+                this.year = y;
+                this.month = m;
+                this.load();
+            }
+        },
         handleKey(name) {
             if (name === 'UP') {
                 this.shift(-1);
@@ -117,7 +128,11 @@ export default {
                 this.shift(1);
                 return true;
             }
-            return true;      // 左右和 OK 在这个 app 里不做事，但吃掉，别漏给下层
+            if (name === 'CENTER' || name === 'PLAY_PAUSE') {
+                this.goToday();
+                return true;
+            }
+            return true;      // 左右在这个 app 里不做事，但吃掉，别漏给下层
         }
     }
 };
