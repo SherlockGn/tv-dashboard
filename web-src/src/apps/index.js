@@ -9,6 +9,7 @@ import MemoryApp from './MemoryApp.vue';
 import GomokuApp from './GomokuApp.vue';
 import CalendarPuzzleApp from './CalendarPuzzleApp.vue';
 import CalendarApp from './CalendarApp.vue';
+import WordGuessApp from './WordGuessApp.vue';
 
 /* 应用注册表：加一个 app 就在这加一项。
  * 每项：{ id, name, icon(内联 SVG 字符串), component }
@@ -30,6 +31,18 @@ export const APPS = [
             '<path d="M5 32l10-9 8 7 7-6 13 11" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>' +
             '<circle cx="17" cy="19" r="3.4" stroke="currentColor" stroke-width="2.2"/></svg>',
         component: PhotosApp
+    },
+    {
+        id: 'calendar',
+        name: '日历',
+        icon: '<svg viewBox="0 0 48 48" fill="none">' +
+            '<rect x="6" y="9" width="36" height="33" rx="4" stroke="currentColor" stroke-width="2.4"/>' +
+            '<path d="M6 19h36M15 5v8M33 5v8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' +
+            '<circle cx="15" cy="27" r="2.2" fill="currentColor"/>' +
+            '<circle cx="24" cy="27" r="2.2" fill="currentColor"/>' +
+            '<circle cx="33" cy="27" r="2.2" fill="currentColor"/>' +
+            '<circle cx="15" cy="35" r="2.2" fill="currentColor"/></svg>',
+        component: CalendarApp
     },
     {
         id: 'puzzle',
@@ -103,7 +116,7 @@ export const APPS = [
         component: GomokuApp
     },
     {
-        id: 'calendar',
+        id: 'calpuzzle',
         name: '日历拼图',
         icon: '<svg viewBox="0 0 48 48" fill="none">' +
             '<rect x="6" y="9" width="36" height="33" rx="4" stroke="currentColor" stroke-width="2.4"/>' +
@@ -114,15 +127,13 @@ export const APPS = [
         component: CalendarPuzzleApp
     },
     {
-        id: 'calendar',
-        name: '日历',
+        id: 'wordguess',
+        name: '猜单词',
         icon: '<svg viewBox="0 0 48 48" fill="none">' +
-            '<rect x="6" y="9" width="36" height="33" rx="4" stroke="currentColor" stroke-width="2.4"/>' +
-            '<path d="M6 19h36M15 5v8M33 5v8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' +
-            '<circle cx="15" cy="27" r="2.2" fill="currentColor"/>' +
-            '<circle cx="24" cy="27" r="2.2" fill="currentColor"/>' +
-            '<circle cx="33" cy="27" r="2.2" fill="currentColor"/>' +
-            '<circle cx="15" cy="35" r="2.2" fill="currentColor"/></svg>',
-        component: CalendarApp
+            '<rect x="5" y="11" width="38" height="26" rx="4" stroke="currentColor" stroke-width="2.4"/>' +
+            '<path d="M14 21h9M14 28h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' +
+            '<path d="M32 18c1.6 0 2.6 1 2.6 2.4 0 2-2.6 2.6-2.6 4.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>' +
+            '<circle cx="32" cy="31.5" r="1.4" fill="currentColor"/></svg>',
+        component: WordGuessApp
     }
 ];

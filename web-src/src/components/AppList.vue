@@ -62,15 +62,14 @@ export default {
     color: var(--ink-3);
 }
 
-/* 每行最多 5 个（5 × 11.6vw = 58vw，留点余量防亚像素取整换行），
- * 9 个 app 正好排成 5 + 4 两行，第二行居中。 */
+/* 每行最多 5 个（5 × 11.6vw = 58vw，留点余量防亚像素取整换行）。
+ * 整块靠左排（12 个 app 排 5 + 5 + 2 三行，最后一行也贴左）。 */
 .al-grid {
     position: absolute;
     top: 12vw;
-    left: 50%;
+    left: 2.6vw;
     width: 59vw;
-    transform: translateX(-50%);
-    text-align: center;
+    text-align: left;
 }
 
 .al-tile {
