@@ -5,6 +5,15 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>TV Dashboard</title>
+    <script>
+    /* 探测开关：dist/probe-on.txt 里写着 1 的话，加载完就跳到 /probe.html
+       （测电视 WebView 到底解不解 H.264/HEVC）。
+       用完把那个文件删掉就恢复正常，不用改代码。 */
+    fetch('/probe-on.txt', { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.text() : ''; })
+        .then(function (t) { if (t.trim() === '1') { location.replace('/probe.html'); } })
+        .catch(function () {});
+    </script>
 </head>
 
 <body>
