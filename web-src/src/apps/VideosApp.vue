@@ -29,8 +29,10 @@
 /* 视频 app：按文件夹一层层进去看缩略图，选中就播。
  *
  * 界面和照片 app 一样：一个文件夹一层，顶层是文件夹格子，进去是视频缩略图格子。
- * 数据来自服务器 /api/videos，文件走 /videos/<文件夹>/<文件名>（支持 Range，能拖进度）。
- * 缩略图走 /vthumbs/<guid>.jpg（服务器从 videos/.thumb/ 里读）。
+ * 数据全部来自 share-my-file（另一台机器上的 G:/Sing Along），本机不存视频：
+ *   列表    GET /api/vb/list?dir=
+ *   缩略图  GET /api/vb/thumb?dir=&file=
+ *   播放    GET /api/vb/full?dir=&file=（支持 Range，能拖进度）
  * 浏览时：方向键选择，OK 打开/播放；播放时：左右快退快进、上下调音量、OK 暂停、返回退出播放。
  */
 import ThumbGrid from '../components/ThumbGrid.vue';
@@ -40,8 +42,10 @@ export default {
     components: { ThumbGrid },
     data() {
         return {
-            folders: [],
-            dir: '',            // 当前文件夹名，'' = 顶层
+            path: '',            // 相对源根的路径，'' = 根目录
+            label: '',           // 源的名字（服务端给的）
+            dirs: [],
+            files: [],
             mode: 'browse',     // browse | play
             current: null,
             mutedByFallback: false,
@@ -51,32 +55,24 @@ export default {
         };
     },
     computed: {
-        curFolder() {
-            return this.folders.filter((f) => f.name === this.dir)[0] || null;
-        },
         items() {
-            if (!this.dir) {
-                // 顶层：文件夹格子
-                return this.folders.map((f) => ({ kind: 'dir', name: f.name, key: 'd' + f.name }));
-            }
-            // 里面一层：视频缩略图格子
-            const f = this.curFolder;
-            if (!f) {
-                return [];
-            }
-            return f.files.map((v) => ({
+            const out = [];
+            this.dirs.forEach((d) => out.push({ kind: 'dir', name: d.name, key: 'd' + d.name }));
+            this.files.forEach((f) => out.push({
                 kind: 'file',
-                name: v.playable ? v.name : v.name + '（需转码）',
-                key: 'f' + v.name,
-                thumb: v.thumb,
-                video: v
+                name: f.name,
+                key: 'f' + f.name,
+                thumb: this.thumbUrl(f),
+                video: f
             }));
+            return out;
         },
         pathText() {
             if (this.mode === 'play' && this.current) {
-                return this.current.path;
+                return this.current.name;
             }
-            return this.dir || '视频';
+            const label = this.label || '视频';
+            return this.path ? label + ' / ' + this.path.split('/').join(' / ') : label;
         }
     },
     mounted() {
@@ -88,9 +84,9 @@ export default {
             this.hintText = '播放完毕 · 返回退出';
         });
         v.addEventListener('error', () => {
-            this.hintText = '这个文件播不了（可能要转成 VP9）';
+            this.hintText = '这个文件播不了（电视可能不支持这个编码）';
         });
-        this.loadVideos();
+        this.loadDir('');
     },
     beforeDestroy() {
         this.stopVideo();
@@ -118,24 +114,40 @@ export default {
             }
             this.hintText = '方向键选择 · OK 打开 · 返回退出';
         },
-        loadVideos() {
+        thumbUrl(f) {
+            return '/api/vb/thumb?dir=' + encodeURIComponent(this.path) +
+                '&file=' + encodeURIComponent(f.name);
+        },
+        videoUrl(f) {
+            return '/api/vb/full?dir=' + encodeURIComponent(this.path) +
+                '&file=' + encodeURIComponent(f.name);
+        },
+        loadDir(dir) {
             if (typeof fetch !== 'function') {
                 return;
             }
-            fetch('/api/videos')
+            fetch('/api/vb/list?dir=' + encodeURIComponent(dir))
                 .then((r) => r.json())
-                .then((list) => {
-                    this.folders = list || [];
-                    this.dir = '';
+                .then((d) => {
+                    this.path = dir;
+                    if (d && d.label) {
+                        this.label = d.label;
+                    }
+                    this.dirs = (d && d.dirs) || [];
+                    this.files = (d && d.files) || [];
+                    this.renderHint();
                 })
                 .catch(() => {
-                    this.folders = [];
+                    this.dirs = [];
+                    this.files = [];
+                    this.hintText = '读不出这个目录';
                 });
         },
         /* 网格里按了 OK：文件夹就进去，视频就播 */
         openItem(it) {
             if (it.kind === 'dir') {
-                this.dir = it.name;
+                const p = this.path ? this.path + '/' + it.name : it.name;
+                this.loadDir(p);
                 return;
             }
             this.play(it.video);
@@ -150,7 +162,7 @@ export default {
             // 画面出不来、时间也不走（电视上实测过）。改成 preload=auto 就正常了。
             const v = this.$refs.video;
             v.preload = 'auto';
-            v.src = file.url;
+            v.src = this.videoUrl(file);
             v.load();
             this.startPlay();
             this.renderHint();
@@ -268,8 +280,10 @@ export default {
                 this.backToBrowse();
                 return true;
             }
-            if (this.dir) {
-                this.dir = '';
+            if (this.path) {
+                const parts = this.path.split('/');
+                parts.pop();
+                this.loadDir(parts.join('/'));
                 return true;
             }
             return false;

@@ -15,6 +15,7 @@ const os = require('os');
 const vm = require('vm');
 const weather = require('./weather');
 const photos = require('./photos');
+const videos = require('./videos');
 const gomoku = require('./gomoku');
 const calendar = require('./calendar');
 const { videoGuid } = require('./videoguid');
@@ -360,6 +361,14 @@ const server = http.createServer((req, res) => {
         const action = urlPath.slice('/api/pb/'.length);
         const qs = new URLSearchParams(req.url.split('?')[1] || '');
         photos.handle(req, res, action, qs);
+        return;
+    }
+
+    // 视频浏览：/api/vb/list|thumb|full（走 share-my-file）
+    if (urlPath.indexOf('/api/vb/') === 0) {
+        const action = urlPath.slice('/api/vb/'.length);
+        const qs = new URLSearchParams(req.url.split('?')[1] || '');
+        videos.handle(req, res, action, qs);
         return;
     }
 
