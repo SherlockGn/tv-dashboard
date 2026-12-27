@@ -9,7 +9,7 @@
 //!   tvdash-server 9000     listen on another port
 //!
 //! Environment:
-//!   BIRTHDAY_API     birthday service base URL (default http://127.0.0.1:2999)
+//!   BIRTHDAY_API     birthday service base URL (default http://127.0.0.1:8080)
 //!   SMF_BASE         share-my-file base URL (default http://share-my-file.com:9007)
 //!   SMF_VIDEO_ROOT   video root on SMF (default G:/Sing Along)
 //!   RAPFI_DIR        Rapfi engine directory (default <repo>/rapfi)
@@ -84,7 +84,7 @@ fn make_state(root: &Path) -> AppState {
         saves: root.join("saves"),
         anniversaries_file: root.join("anniversaries.json"),
         holidays_file: root.join("holidays.json"),
-        birthday_api: env_or("BIRTHDAY_API", "http://127.0.0.1:2999"),
+        birthday_api: env_or("BIRTHDAY_API", "http://127.0.0.1:8080"),
         smf_base: env_or("SMF_BASE", "http://share-my-file.com:9007"),
         smf_video_root: env_or("SMF_VIDEO_ROOT", "G:/Sing Along"),
         http,

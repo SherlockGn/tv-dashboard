@@ -175,16 +175,16 @@ GET /api/pb/full?dir=百日&file=xxx.jpg          大图（原图，不压缩）
 
 ## 生日
 
-生日数据来自 `C:\Users\Neko Gong\Documents\birthday` 那个项目（默认跑在 **2999 端口**），
+生日数据来自 `C:\Users\Neko Gong\Documents\birthday` 那个项目（默认跑在 **8080 端口**），
 TVDash 服务器去它那里取，电视只访问 TVDash 的 8000 端口。
 
-- `GET http://127.0.0.1:2999/api/birthdays` 返回全部生日：
+- `GET http://127.0.0.1:8080/api/birthdays` 返回全部生日：
   `[{ "name": "某人", "solarMonth": 1, "solarDay": 1, "lunarMonth": 1, "lunarDay": 1, "isLeapMonth": false, "pref": "solar" }, ...]`
 - `pref`：`solar` 按公历、`lunar` 按农历、`both` 两个都算
 - TVDash 的 Rust 服务端拿到后挑出**今天**过生日的人（农历用 `server/src/lunar.rs` 换算），
   再并上本地纪念日，以 `GET /api/birthdays` → `[{ "name": "某人", "kind": "birthday" }]` 给网页
   （纪念日是 `{ "name": "纪念日名称", "kind": "anniversary" }`，显示时不带「的生日」）
-- 当天没人过生日（或 2999 连不上）就返回 `[]`，网页上整个胶囊隐藏
+- 当天没人过生日（或 8080 连不上）就返回 `[]`，网页上整个胶囊隐藏
 
 本地纪念日存在仓库根目录的 `anniversaries.json`（每次请求现读，改完不用重启）。
 **这个文件被 `.gitignore` 忽略，不会入库**，把自己的纪念日写在这里就行：
@@ -197,7 +197,7 @@ TVDash 服务器去它那里取，电视只访问 TVDash 的 8000 端口。
 
 预览某一天：`dash.html?mock=2026-01-01`（配合 `?mock=` 参数，日期和生日/纪念日胶囊都会按那天算）。
 
-2999 地址可以用环境变量覆盖：`BIRTHDAY_API=http://127.0.0.1:8080 server/target/release/tvdash-server.exe`。
+8080 地址可以用环境变量覆盖：`BIRTHDAY_API=http://127.0.0.1:8080 server/target/release/tvdash-server.exe`。
 
 ## 日历
 
@@ -220,7 +220,7 @@ TVDash 服务器去它那里取，电视只访问 TVDash 的 8000 端口。
 
 数据都算在服务器端，接口 `GET /api/calendar?year=2026&month=12`：
 
-- **生日**：来自 birthday 服务（2999）的 `/api/birthdays`（和仪表盘上那个生日胶囊同一份数据）。
+- **生日**：来自 birthday 服务（8080）的 `/api/birthdays`（和仪表盘上那个生日胶囊同一份数据）。
   `pref` 是「solar / lunar / both」——按农历过的生日用 `server/src/lunar.rs` 换算成公历日期再标上，
   农历年 Y-1 / Y / Y+1 三年都算（年末年初会跨年），闰月生日只在当年真有那个闰月时才标。
 - **纪念日**：仓库根目录 `anniversaries.json`（公历，每次请求现读）。
@@ -229,7 +229,7 @@ TVDash 服务器去它那里取，电视只访问 TVDash 的 8000 端口。
   更新数据：`npm run holidays`（从 npm registry 拉最新的 chinese-holidays 重新生成 `holidays.json`；改完要到服务器进程重启后才生效）。
 - **农历**：`server/src/lunar.rs`。
 
-2999 连不上时日历照常显示（只是没有生日），不会整个打不开。
+8080 连不上时日历照常显示（只是没有生日），不会整个打不开。
 
 ## 电视上的 WebView 很老
 
