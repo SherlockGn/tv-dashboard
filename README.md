@@ -3,7 +3,7 @@
 装到智能电视上的仪表盘。**APK 里不含任何仪表盘内容**，只负责显示：
 
 - **APK**（`app/`）：全屏 WebView 壳，去固定地址加载仪表盘
-- **仪表盘**（`web-src/` → `dist/`）：Vue 2.7 + Vite，构建产物由本机 `node tools/serve.js` 发出去
+- **仪表盘**（`web-src/` → `dist/`）：Vue 2.7 + Vite，构建产物由本机 Rust 服务端 `server/` 发出去
 - **改内容不用重编 APK**：`npm run build` 后，电视上按【菜单键】重新加载即可
 
 ## 目录
@@ -44,31 +44,36 @@ web-src/                  ← 仪表盘本体（Vue 2.7 + Vite）
         ├── WordGuessApp.vue  猜单词：吊死鬼玩法，遥控器在屏幕键盘上选字母
         ├── calendarPuzzleLayout.mjs 日历棋盘 + 10 块拼图的数据
         └── calendarSolver.mjs     精确覆盖求解器（验证 2604 个日期组合都有解）
-dist/                    ← 构建产物（不入库），tools/serve.js 从这里发页面
+dist/                    ← 构建产物（不入库），server/ 从这里发页面
+server/                  ← Rust 服务端（axum）：静态页面 + 天气/生日/日历/照片/视频/五子棋/存档
+├── Cargo.toml
+└── src/
+    ├── main.rs          路由、静态文件、照片/视频列表、生日/纪念日
+    ├── weather.rs       天气/空气质量抓取 + 缓存
+    ├── media.rs         照片/视频浏览后端（share-my-file 转发 + Range 透传）
+    ├── calendar.rs      日历后端：整月的生日/纪念日/节假日/调休 + 农历
+    ├── lunar.rs         农历换算（来自 birthday 项目）
+    ├── gomoku.rs        五子棋 AI：无状态封装 Rapfi 引擎（/api/gomoku/move）
+    ├── saves.rs         通用存档 /api/save/<app>
+    └── util.rs          响应、编码、Range 等公共工具
 rapfi/                   ← 五子棋引擎 Rapfi 二进制 + 权重（GPL-3.0，不入库，见下文）
 photos/                  ← 轮播照片（jpg/png/webp，按文件名排序播放）
 videos/                  ← 视频，按子文件夹分组（转码产物，不入库）
 holidays.json            ← 法定节假日 + 调休上班日（2016-2027，入库）
 tools/
-├── serve.js           本地仪表盘服务器（零依赖）
-├── weather.js         天气/空气质量抓取 + 缓存（零依赖）
-├── photos.js          照片浏览后端：目录列表 + 缩略图 + 大图（零依赖）
-├── gomoku.js          五子棋 AI：无状态封装 Rapfi 引擎（/api/gomoku/move）
 ├── calendar-verify.mjs 校验日历拼图：2604 个日期组合是否都有解
-├── calendar.js        日历后端：整月的生日/纪念日/节假日/调休 + 农历（零依赖）
 ├── gen-holidays.js    更新 holidays.json：从 npm 拉最新 chinese-holidays 重新生成
 ├── mkthumbs.js       批量预热缩略图（走 share-my-file 的 /api/thumb）
-├── lunar.js           农历换算（来自 birthday 项目，算农历生日用）
 ├── transcode.js       视频转码：任意格式 → VP9/WebM
 ├── videothumbs.js     视频缩略图：videos/.thumb/<guid>.jpg（Windows Shell 缩略图接口）
 ├── shellthumbs.ps1    上面的 PowerShell 实现（IShellItemImageFactory）
-├── videoguid.js       视频相对路径 → guid（前后端共用，保证 O(1) 查找）
+├── videoguid.js       视频相对路径 → guid（videothumbs 用；服务端 gomoku 之外也有同一套算法）
 ├── tvscreen.js        截电视屏幕（adb screencap → PNG）
 ├── gen-icons.js       生成图标/横幅的 PNG（零依赖）
 └── ci-watch.js        监控 GitHub Actions 运行
 .github/workflows/
-├── ci.yml             编译 + 上传 artifact
-└── release.yml        推 tag 即发布 release，并清理旧 release
+├── ci.yml             编译 APK + 服务端，上传 artifact
+└── release.yml        push main 即发布 release（短 commit id 作 tag），并清理旧 release
 ```
 
 ## 界面
@@ -81,13 +86,17 @@ tools/
 
 **1. 起服务器**
 
+服务端是 Rust 写的（`server/`），先编译再运行：
+
 ```bash
-node --use-system-ca tools/serve.js     # 默认 0.0.0.0:8000
-node --use-system-ca tools/serve.js 9000  # 换端口
+npm run build:server                      # cargo build --release --manifest-path server/Cargo.toml
+npm run serve                             # 默认 0.0.0.0:8000
+server/target/release/tvdash-server.exe 9000   # 换端口
 ```
 
-`--use-system-ca` 是必须的：本机装了 MITM 代理，不加这个参数 Node 不认代理的证书，
-天气接口会连不上外网。
+要用系统证书访问外网（本机装了 MITM 代理）不用额外参数，Rust 端用系统证书库（native-tls）。
+服务端按仓库根目录找 `dist/`、`photos/`、`videos/`、`saves/`、`rapfi/` 等目录（也可以用环境变量
+`TVDASH_ROOT` 指定仓库根目录）。
 
 输出里的局域网地址就是电视要访问的地址。
 
@@ -100,7 +109,7 @@ npm run build
 ```
 
 浏览器直接开 <http://laptop.local-ip.sh:8000/dash.html> 预览，电视上按【菜单键】重载。
-（`dist/` 是构建产物、不入库；`tools/serve.js` 改过源码后要重启才生效。）
+（`dist/` 是构建产物、不入库；服务端改过源码后要重新 `npm run build:server` 并重启才生效。）
 
 ## 天气 / 空气质量
 
@@ -114,12 +123,12 @@ GET /api/weather
 
 数据源（都不用 key）：
 
-- 位置：固定在 `tools/weather.js` 的 `defaultLoc()`里：江宁区（31.95, 118.84）
+- 位置：固定在 `server/src/weather.rs` 的常量里：江宁区（31.95, 118.84）
 - 天气：`api.open-meteo.com/v1/forecast`
 - 空气：`air-quality-api.open-meteo.com/v1/air-quality`
 
-天气缓存 5 分钟，网页每 10 分钟取一次（数据最老 10 分钟）。位置写死在 `tools/weather.js`
-的 `defaultLoc()`，要换地方改那里的城市名和经纬度即可。
+天气缓存 5 分钟，网页每 10 分钟取一次（数据最老 10 分钟）。位置写死在 `server/src/weather.rs`，
+要换地方改那里的城市名和经纬度并重新编译即可。
 
 ## 照片轮播
 
@@ -136,17 +145,16 @@ GET /api/photos
 
 仪表盘里的「照片」app：把相册按文件夹一层层翻进去看图。
 
-- 数据源在**服务端**定（`tools/photos.js` 顶部的 `ACTIVE`），前端不传 `src`：
-  - `'smf'` = 分享机器上的 `G:/喵喵相册`（本机没挂 G 盘，经 share-my-file 的 HTTP 接口转发）
-  - `'local'` = 本仓库的 `photos/`
+- 数据源在**服务端**定（`server/src/media.rs` 顶部），前端不传 `src`：
+  - 当前固定走 `smf` = 分享机器上的 `G:/喵喵相册`（本机没挂 G 盘，经 share-my-file 的 HTTP 接口转发）
 
-  换源改 `ACTIVE` 一行，换相册改 `SMF_ROOT`，**改完重启服务器即可，不用重编前端**。
-  源的名字（`喵喵相册` / `photos`）也由服务端在 `/api/pb/list` 的 `label` 里给。
+  换相册改 `PHOTO_ROOT`，**改完重新编译服务端即可，不用重编前端**。
+  源的名字（`喵喵相册`）也由服务端在 `/api/pb/list` 的 `label` 里给。
 - **一层一层**：只列当前目录下的子文件夹和图片，不递归汇总；OK 进文件夹，返回退一层。
 - 只认图片后缀 jpg/jpeg/png/webp/gif/bmp，视频和 `.lnk` 一律忽略。
 - 缩略图按需加载（只给看得见的格子挂图）；OK 打开大图，左右翻页。
 
-后端在 `tools/photos.js`：
+后端在 `server/src/media.rs`：
 
 ```
 GET /api/pb/list?dir=百日                      列一层
@@ -155,7 +163,7 @@ GET /api/pb/thumb?dir=百日&file=xxx.jpg         缩略图（长边 320）
 GET /api/pb/full?dir=百日&file=xxx.jpg          大图（原图，不压缩）
 ```
 
-- 请求里不带 `src`：用哪个源由服务端 `tools/photos.js` 的 `ACTIVE` 决定。
+- 请求里不带 `src`：用哪个源由服务端 `server/src/media.rs` 决定。
 
 - 路径只允许在源根目录下面（不许 `..`、不许绝对路径），文件名不许带分隔符，越界一律挡掉。
 - **这层是纯转发**：不缓存、不压缩、不往磁盘写——不复制私人照片进仓库，也不起 ffmpeg。
@@ -173,7 +181,7 @@ TVDash 服务器去它那里取，电视只访问 TVDash 的 8000 端口。
 - `GET http://127.0.0.1:2999/api/birthdays` 返回全部生日：
   `[{ "name": "某人", "solarMonth": 1, "solarDay": 1, "lunarMonth": 1, "lunarDay": 1, "isLeapMonth": false, "pref": "solar" }, ...]`
 - `pref`：`solar` 按公历、`lunar` 按农历、`both` 两个都算
-- TVDash 的 `tools/serve.js` 拿到后挑出**今天**过生日的人（农历用 `tools/lunar.js` 换算），
+- TVDash 的 Rust 服务端拿到后挑出**今天**过生日的人（农历用 `server/src/lunar.rs` 换算），
   再并上本地纪念日，以 `GET /api/birthdays` → `[{ "name": "某人", "kind": "birthday" }]` 给网页
   （纪念日是 `{ "name": "纪念日名称", "kind": "anniversary" }`，显示时不带「的生日」）
 - 当天没人过生日（或 2999 连不上）就返回 `[]`，网页上整个胶囊隐藏
@@ -189,7 +197,7 @@ TVDash 服务器去它那里取，电视只访问 TVDash 的 8000 端口。
 
 预览某一天：`dash.html?mock=2026-01-01`（配合 `?mock=` 参数，日期和生日/纪念日胶囊都会按那天算）。
 
-2999 地址可以用环境变量覆盖：`BIRTHDAY_API=http://127.0.0.1:2999 node --use-system-ca tools/serve.js`。
+2999 地址可以用环境变量覆盖：`BIRTHDAY_API=http://127.0.0.1:8080 server/target/release/tvdash-server.exe`。
 
 ## 日历
 
@@ -213,13 +221,13 @@ TVDash 服务器去它那里取，电视只访问 TVDash 的 8000 端口。
 数据都算在服务器端，接口 `GET /api/calendar?year=2026&month=12`：
 
 - **生日**：来自 birthday 服务（2999）的 `/api/birthdays`（和仪表盘上那个生日胶囊同一份数据）。
-  `pref` 是「solar / lunar / both」——按农历过的生日用 `tools/lunar.js` 换算成公历日期再标上，
+  `pref` 是「solar / lunar / both」——按农历过的生日用 `server/src/lunar.rs` 换算成公历日期再标上，
   农历年 Y-1 / Y / Y+1 三年都算（年末年初会跨年），闰月生日只在当年真有那个闰月时才标。
 - **纪念日**：仓库根目录 `anniversaries.json`（公历，每次请求现读）。
 - **节假日和调休**：仓库根目录 `holidays.json`，来自 npm 包 `chinese-holidays`（MIT），
   覆盖 2016-2027：`type: "holiday"` 是放假，`type: "workingday"` 是调休上班日。
   更新数据：`npm run holidays`（从 npm registry 拉最新的 chinese-holidays 重新生成 `holidays.json`；改完要到服务器进程重启后才生效）。
-- **农历**：`tools/lunar.js`。
+- **农历**：`server/src/lunar.rs`。
 
 2999 连不上时日历照常显示（只是没有生日），不会整个打不开。
 
@@ -255,11 +263,12 @@ APK 里没有仪表盘内容可退回，所以服务器不通时会显示一个�
 ## 编译与发布
 
 本机没有 JDK/Android SDK，编译走 GitHub Actions：
-- **CI**（`ci.yml`）：每次 push 跑，artifact 里有 APK
-- **Release**（`release.yml`）：每次 push 到 `main` 自动发布，不用推 tag。release 固定挂在 `latest` 这个 tag 上，
-  标题和说明里的版本用 commit id（`TV Dashboard <短sha>`）；旧的其他 release（连同 tag）会被删掉，只留 `latest` 一个。
+- **CI**（`ci.yml`）：每次 push 跑，artifact 里有 APK 和 Windows 服务端 `tvdash-server.exe`
+- **Release**（`release.yml`）：每次 push 到 `main` 自动发布，不用推 tag。**短 commit id 作 tag 和版本号**
+  （`TV Dashboard <短sha>`），附件是 `app-release.apk`、`app-debug.apk` 和 `tvdash-server.exe`；
+  发布前会先删掉所有旧 release（连同它们的 tag），只保留最新一个。
 
-下载固定地址：https://github.com/SherlockGn/tv-dashboard/releases/tag/latest
+下载地址：https://github.com/SherlockGn/tv-dashboard/releases
 
 ## 装到电视
 
@@ -369,7 +378,7 @@ rapfi/
 来自 Rapfi release `250615` 的 `Rapfi-engine.7z`，只需要这几个文件（约 12MB）。
 目录可用环境变量 `RAPFI_DIR` / `RAPFI_EXE` 改。没装引擎时其它功能不受影响，只有五子棋接口报错。
 
-接口是**无状态**的（服务器不记棋局），在 `tools/gomoku.js`：
+接口是**无状态**的（服务器不记棋局），在 `server/src/gomoku.rs`：
 
 ```
 POST /api/gomoku/move
@@ -553,3 +562,4 @@ stdout 里会多出一行提示文字，脚本按 PNG 魔数自动剥掉，保�
 - 不依赖 AppCompat 和 Compose，只用框架自带的 `Activity` + `WebView`
 - 仪表盘用 Vue 2.7 + Vite 构建（目标 Chrome 66），源码在 `web-src/`，产物在 `dist/`；
   每加一个 app 就是 `web-src/src/apps/` 下一个组件，再在 `index.js` 注册
+- 服务端用 Rust（axum + tokio + reqwest），源码在 `server/`，一个可执行文件搞定静态页面和全部接口

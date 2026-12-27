@@ -1,7 +1,7 @@
 name: Release
 
-# 每次 push 到 main 都发布：编译 APK → 重建固定 tag（latest）的 Release，
-# 实际版本用 commit id 表示；旧的其他 release 会被删掉，只保留 latest 一个。
+# 每次 push 到 main 都发布：编译 APK + 服务端 → 删掉所有旧 release →
+# 用短 commit id 作 tag 和版本号创建新 Release，附件上传构建产物。
 on:
   push:
     branches:
@@ -12,12 +12,11 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      # ---- 编译 APK ----
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -35,21 +34,58 @@ jobs:
       - name: 编译
         run: ./gradlew --no-daemon assembleDebug assembleRelease
 
-      # ---- 发布 ----
+      - name: 收集 APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/*.apk app/build/outputs/apk/debug/*.apk out/
+
+      - name: 上传 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: out/*.apk
+          if-no-files-found: error
+
+  server:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: 编译服务端
+        run: cargo build --release --manifest-path server/Cargo.toml
+
+      - name: 上传服务端
+        uses: actions/upload-artifact@v4
+        with:
+          name: server
+          path: server/target/release/tvdash-server.exe
+          if-no-files-found: error
+
+  release:
+    needs: [apk, server]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
       - name: 创建 Release 并清理旧 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: latest
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
 
           VERSION="${SHA:0:7}"
+          TAG="$VERSION"
           cat > notes.md <<EOF
           智能电视仪表盘。
 
           - 版本：\`${SHA}\`
           - 全屏 WebView 壳 + 纯 HTML/CSS/JS 仪表盘，同一份代码也能用浏览器直接打开
+          - 服务端：Rust（\`tvdash-server.exe\`，监听 8000 端口）
           - 遥控器：← → 切换卡片，OK 打开详情，返回关闭
 
           安装（电视需开 USB 调试）：
@@ -58,34 +94,30 @@ jobs:
           adb install -r app-release.apk
           \`\`\`
 
+          服务端：把 \`tvdash-server.exe\` 放到 TVDash 仓库里运行（默认 8000 端口，
+          路径相对仓库根目录），或 \`tvdash-server.exe 9000\` 换端口。
+
           > release 包使用 debug key 签名，仅供侧载测试。
           EOF
 
           echo "=== 当前版本: $VERSION ($SHA) ==="
 
-          # 1) 删掉 latest 以外的所有 release（连同它们的 tag）
+          # 1) 删掉所有旧 release（连同它们的 tag）
           echo "=== 清理旧 release ==="
           gh release list --limit 100 --json tagName --jq '.[].tagName' | while read -r old; do
             [ -z "$old" ] && continue
-            if [ "$old" != "$TAG" ]; then
-              echo "  删除 $old"
-              gh release delete "$old" --yes --cleanup-tag
-            fi
+            echo "  删除 $old"
+            gh release delete "$old" --yes --cleanup-tag
           done
 
-          # 2) 删掉旧的 latest release 和它的 tag，等下用这次 commit 重建
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "=== 重建 $TAG ==="
-            gh release delete "$TAG" --yes --cleanup-tag
-          fi
-
-          # 3) 用固定 tag 创建新 release，tag 指向这次构建的 commit
+          # 2) 用短 commit id 作 tag 创建新 release，tag 指向这次构建的 commit
           echo "=== 创建 $TAG -> $SHA ==="
           gh release create "$TAG" \
             --target "$SHA" \
             --title "TV Dashboard $VERSION" \
             --notes-file notes.md \
-            app/build/outputs/apk/release/app-release.apk \
-            app/build/outputs/apk/debug/app-debug.apk
+            artifacts/apk/app-release.apk \
+            artifacts/apk/app-debug.apk \
+            artifacts/server/tvdash-server.exe
 
           gh release view "$TAG"

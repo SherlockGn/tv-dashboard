@@ -40,3 +40,6 @@ saves/
 
 # 五子棋引擎 Rapfi（GPL-3.0 二进制，不入库）
 /rapfi/
+
+# Rust 服务端构建产物
+server/target/

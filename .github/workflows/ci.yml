@@ -40,3 +40,21 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+  # 编译 Rust 服务端（Windows 可执行文件，和实际跑的一致）
+  server:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: 编译服务端
+        run: cargo build --release --manifest-path server/Cargo.toml
+
+      - name: 上传服务端
+        uses: actions/upload-artifact@v4
+        with:
+          name: server
+          path: server/target/release/tvdash-server.exe
+          if-no-files-found: error

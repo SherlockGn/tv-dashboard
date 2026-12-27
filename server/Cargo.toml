@@ -1,0 +1,23 @@
+[package]
+name = "tvdash-server"
+version = "1.0.0"
+edition = "2021"
+description = "TV Dashboard server: serves dist/ and the weather/birthday/calendar/photos/videos/gomoku/saves APIs"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+chrono = { version = "0.4", features = ["clock"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls", "stream"] }
+futures-util = "0.3"
+md-5 = "0.10"
+pinyin = "0.10"
+if-addrs = "0.16"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
