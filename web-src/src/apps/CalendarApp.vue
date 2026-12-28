@@ -215,7 +215,9 @@ export default {
 
 .cl-wd {
     height: 2.1vw;
-    text-align: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     font-size: 11px;
     font-size: 1.05vw;
     color: var(--ink-3);
@@ -229,6 +231,10 @@ export default {
     overflow: hidden;
     border-right: 1px solid var(--cl-line);
     border-bottom: 1px solid var(--cl-line);
+    /* 格子里的内容（日期号 + 事件）整体垂直居中 */
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
 }
 
 .cl-top {
@@ -257,6 +263,7 @@ export default {
 
 .cl-cell.today .cl-num {
     color: var(--accent);
+    font-weight: 700;
     text-decoration: underline;
 }
 
