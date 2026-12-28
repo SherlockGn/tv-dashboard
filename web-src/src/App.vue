@@ -48,6 +48,17 @@ import AppList from './components/AppList.vue';
 import WeatherBg from './components/WeatherBg.vue';
 import { APPS } from './apps';
 
+/* 天气图标：Weather Icons（Erik Flowers, MIT）拆分上色版，见 vendor/weather-icons/LICENSE.txt */
+import wiSunny from './vendor/weather-icons/wi-day-sunny.svg?raw';
+import wiPartly from './vendor/weather-icons/wi-day-sunny-overcast.svg?raw';
+import wiCloudy from './vendor/weather-icons/wi-cloudy.svg?raw';
+import wiFog from './vendor/weather-icons/wi-day-fog.svg?raw';
+import wiHaze from './vendor/weather-icons/wi-day-haze.svg?raw';
+import wiRain from './vendor/weather-icons/wi-day-showers.svg?raw';
+import wiThunder from './vendor/weather-icons/wi-day-thunderstorm.svg?raw';
+import wiSnow from './vendor/weather-icons/wi-day-snow.svg?raw';
+import wiHail from './vendor/weather-icons/wi-day-hail.svg?raw';
+
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
 // 预览用：地址带 ?mock=2026-08-12 时，把「今天」固定成那天
@@ -104,44 +115,52 @@ const KEYMAP = {
     f: 'LONG_CENTER', F: 'LONG_CENTER'
 };
 
-/* ---------- 天气图标：发丝线单色图标 ---------- */
+/* ---------- 天气图标：Weather Icons 上色版 ---------- */
 const ICONS = {
-    sun: '<svg viewBox="0 0 64 64" fill="none">' +
-        '<circle cx="32" cy="32" r="11" stroke="#f0efec" stroke-width="2" opacity="0.85"/>' +
-        '<path d="M32 12v-6M32 58v-6M12 32H6M58 32h-6M18 18l-4-4M50 50l-4-4M46 18l4-4M14 50l4-4"' +
-        ' stroke="#fab219" stroke-width="2" stroke-linecap="round" opacity="0.75"/></svg>',
-    cloud: '<svg viewBox="0 0 64 64" fill="none">' +
-        '<path d="M18 44H46a8 8 0 0 0 2.5-15.5A13 13 0 0 0 24 25a10 10 0 0 0-6 19z"' +
-        ' stroke="#dbe7ff" stroke-width="2" stroke-linejoin="round" opacity="0.85"/></svg>',
-    rain: '<svg viewBox="0 0 64 64" fill="none">' +
-        '<path d="M18 44H46a8 8 0 0 0 2.5-15.5A13 13 0 0 0 24 25a10 10 0 0 0-6 19z"' +
-        ' stroke="#dbe7ff" stroke-width="2" stroke-linejoin="round" opacity="0.85"/>' +
-        '<path d="M26 46.5l-1.4 3.6M34 46.5l-1.4 3.6M42 46.5l-1.4 3.6" stroke="#9fd0ff" stroke-width="2.2"' +
-        ' stroke-linecap="round" opacity="0.75"/></svg>',
-    snow: '<svg viewBox="0 0 64 64" fill="none">' +
-        '<path d="M18 44H46a8 8 0 0 0 2.5-15.5A13 13 0 0 0 24 25a10 10 0 0 0-6 19z"' +
-        ' stroke="#dbe7ff" stroke-width="2" stroke-linejoin="round" opacity="0.85"/>' +
-        '<path d="M25 47v4M23 49h4M39 47v4M37 49h4" stroke="#cfeaff" stroke-width="1.8" stroke-linecap="round"' +
-        ' opacity="0.75"/></svg>'
+    sun: wiSunny,
+    partly: wiPartly,
+    cloudy: wiCloudy,
+    fog: wiFog,
+    haze: wiHaze,
+    rain: wiRain,
+    thunder: wiThunder,
+    snow: wiSnow,
+    hail: wiHail
 };
 
-function iconFor(code) {
+/* WMO 天气码 → 图标。aqiLevel 用于区分「雾」和「霾」（中国习惯：雾+重污染=霾） */
+function iconFor(code, aqiLevel) {
     if (code === 0 || code === 1) {
         return ICONS.sun;
     }
-    if (code === 2 || code === 3 || code === 45 || code === 48) {
-        return ICONS.cloud;
+    if (code === 2) {
+        return ICONS.partly;
+    }
+    if (code === 3) {
+        return ICONS.cloudy;
+    }
+    if (code === 45 || code === 48) {
+        if (aqiLevel === 'medium' || aqiLevel === 'heavy' || aqiLevel === 'severe') {
+            return ICONS.haze;
+        }
+        return ICONS.fog;
     }
     if (code >= 71 && code <= 77) {
         return ICONS.snow;
     }
-    if (code >= 85 && code <= 86) {
+    if (code === 85 || code === 86) {
         return ICONS.snow;
+    }
+    if (code === 95) {
+        return ICONS.thunder;
+    }
+    if (code === 96 || code === 99) {
+        return ICONS.hail;
     }
     if (code >= 51) {
         return ICONS.rain;
     }
-    return ICONS.cloud;
+    return ICONS.cloudy;
 }
 
 const BDAY_ICON = '<svg class="bday-icon" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" ' +
@@ -171,6 +190,7 @@ export default {
                 humidity: null,
                 wind: null,
                 aqiText: '--',
+                aqiLevel: 'unknown',
                 pm25: null,
                 updated: null
             },
@@ -229,7 +249,7 @@ export default {
             if (this.weather.code === null || this.weather.code === undefined) {
                 return '';
             }
-            return iconFor(this.weather.code);
+            return iconFor(this.weather.code, this.weather.aqiLevel);
         },
         humidityText() {
             return this.num(this.weather.humidity, 0) + '%';
@@ -529,6 +549,7 @@ export default {
                 humidity: d.humidity,
                 wind: d.wind,
                 aqiText: d.aqiText || '--',
+                aqiLevel: d.aqiLevel || 'unknown',
                 pm25: d.pm25,
                 updated: d.updated || null
             };
