@@ -202,25 +202,33 @@ export default {
     display: flex;
     flex-wrap: wrap;
     align-content: flex-start;
+    /* 表格框：外框的左边和上边在这里，其余三边由格子自己的右/下边框补上 */
+    border-left: 1px solid var(--cl-line);
+    border-top: 1px solid var(--cl-line);
+}
+
+/* 七列等宽。用 calc 避免 1/7 的四舍五入把最后一列挤到下一行 */
+.cl-wd,
+.cl-cell {
+    width: calc(100% / 7);
 }
 
 .cl-wd {
-    width: 14.0%;
-    margin: 0.1%;
     height: 2.1vw;
     text-align: center;
     font-size: 11px;
     font-size: 1.05vw;
     color: var(--ink-3);
+    border-right: 1px solid var(--cl-line);
+    border-bottom: 1px solid var(--cl-line);
 }
 
 .cl-cell {
-    width: 14.0%;
-    margin: 0.1%;
     height: 6.9vw;
     padding: 0.3vw 0.4vw;
-    border-radius: 0.4vw;
     overflow: hidden;
+    border-right: 1px solid var(--cl-line);
+    border-bottom: 1px solid var(--cl-line);
 }
 
 .cl-top {
