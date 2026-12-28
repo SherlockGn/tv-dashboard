@@ -1,4 +1,5 @@
 import VideosApp from './VideosApp.vue';
+import MusicApp from './MusicApp.vue';
 import PhotosApp from './PhotosApp.vue';
 import SlidingPuzzle from './SlidingPuzzle.vue';
 import TetrisApp from './TetrisApp.vue';
@@ -22,6 +23,15 @@ export const APPS = [
             '<rect x="4" y="8" width="40" height="32" rx="6" stroke="currentColor" stroke-width="2.4"/>' +
             '<path d="M20 17l12 7-12 7V17z" fill="currentColor"/></svg>',
         component: VideosApp
+    },
+    {
+        id: 'music',
+        name: '音乐',
+        icon: '<svg viewBox="0 0 48 48" fill="none">' +
+            '<path d="M19 34V13l17-4v21" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/>' +
+            '<circle cx="15" cy="34" r="5" stroke="currentColor" stroke-width="2.6"/>' +
+            '<circle cx="32" cy="30" r="5" stroke="currentColor" stroke-width="2.6"/></svg>',
+        component: MusicApp
     },
     {
         id: 'photos',

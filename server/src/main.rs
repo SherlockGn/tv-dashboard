@@ -12,6 +12,7 @@
 //!   BIRTHDAY_API     birthday service base URL (default http://127.0.0.1:8080)
 //!   SMF_BASE         share-my-file base URL (default http://share-my-file.com:9007)
 //!   SMF_VIDEO_ROOT   video root on SMF (default G:/Sing Along)
+//!   SMF_MUSIC_ROOT   music root on SMF (default G:/u/music-udisk)
 //!   RAPFI_DIR        Rapfi engine directory (default <repo>/rapfi)
 //!   RAPFI_EXE        explicit Rapfi executable path
 //!   TVDASH_ROOT      repository root (default: auto-detected from exe/cwd)
@@ -53,6 +54,7 @@ pub struct AppState {
     pub birthday_api: String,
     pub smf_base: String,
     pub smf_video_root: String,
+    pub smf_music_root: String,
     pub http: reqwest::Client,
     pub weather_cache: weather::WeatherCache,
     pub cal_cache: calendar::CalendarCache,
@@ -87,6 +89,7 @@ fn make_state(root: &Path) -> AppState {
         birthday_api: env_or("BIRTHDAY_API", "http://127.0.0.1:8080"),
         smf_base: env_or("SMF_BASE", "http://share-my-file.com:9007"),
         smf_video_root: env_or("SMF_VIDEO_ROOT", "G:/Sing Along"),
+        smf_music_root: env_or("SMF_MUSIC_ROOT", "G:/u/music-udisk"),
         http,
         weather_cache: weather::WeatherCache::new(),
         cal_cache: calendar::CalendarCache::new(),
@@ -384,6 +387,10 @@ async fn handle(State(st): State<Arc<AppState>>, req: Request) -> Response {
 
     if let Some(action) = url_path.strip_prefix("/api/vb/") {
         return media::handle_videos(&st, &headers, action, &q).await;
+    }
+
+    if let Some(action) = url_path.strip_prefix("/api/mb/") {
+        return media::handle_music(&st, &headers, action, &q).await;
     }
 
     if url_path == "/api/calendar" {

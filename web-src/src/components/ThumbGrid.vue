@@ -1,12 +1,20 @@
 <template>
     <div class="tg-grid" ref="grid" @scroll="onScroll">
         <div v-if="!items.length" class="tg-empty">{{ emptyText }}</div>
-        <div v-for="(it, i) in items" :key="it.key" class="tg-cell" :class="{ sel: i === sel, dir: it.kind === 'dir' }">
+        <div v-for="(it, i) in items" :key="it.key" class="tg-cell" :class="{ sel: i === sel, dir: it.kind === 'dir', note: fileIcon === 'note' && it.kind !== 'dir' }">
             <div class="tg-thumb">
                 <span v-if="it.kind === 'dir'" class="tg-dir-icon">
                     <svg viewBox="0 0 48 48" fill="none">
                         <path d="M6 13a3 3 0 013-3h9l4 5h17a3 3 0 013 3v17a3 3 0 01-3 3H9a3 3 0 01-3-3V13z"
                             stroke="currentColor" stroke-width="2.4"/>
+                    </svg>
+                </span>
+                <span v-else-if="fileIcon === 'note'" class="tg-note-icon">
+                    <svg viewBox="0 0 48 48" fill="none">
+                        <path d="M19 34V13l17-4v21" stroke="currentColor" stroke-width="2.6"
+                            stroke-linejoin="round"/>
+                        <circle cx="15" cy="34" r="5" stroke="currentColor" stroke-width="2.6"/>
+                        <circle cx="32" cy="30" r="5" stroke="currentColor" stroke-width="2.6"/>
                     </svg>
                 </span>
                 <img v-else-if="visible(i)" class="tg-img" :src="thumbOf(it)" alt="">
@@ -37,7 +45,9 @@ export default {
     props: {
         items: { type: Array, required: true },
         cols: { type: Number, default: 6 },
-        emptyText: { type: String, default: '空' }
+        emptyText: { type: String, default: '空' },
+        /* 文件格子没有缩略图时的替代图标：'note' = 音符（音乐用） */
+        fileIcon: { type: String, default: '' }
     },
     data() {
         return {
@@ -91,6 +101,15 @@ export default {
             if (r !== this.firstRow) {
                 this.firstRow = r < 0 ? 0 : r;
             }
+        },
+        /* 外部指定选中项：从播放器/大图返回时，记住刚才选的那个，别跳回第一个 */
+        select(i) {
+            const total = this.items.length;
+            if (!total) {
+                return;
+            }
+            this.sel = Math.max(0, Math.min(i, total - 1));
+            this.scrollToSel();
         },
         move(delta) {
             const total = this.items.length;
@@ -190,6 +209,13 @@ export default {
     border-radius: 0.5vw;
 }
 
+/* 音符格子（音乐）也给个方框，用强调色，跟文件夹的灰框区分开 */
+.tg-cell.note .tg-thumb {
+    background: rgba(57, 135, 229, 0.10);
+    border: 1px solid rgba(57, 135, 229, 0.45);
+    border-radius: 0.5vw;
+}
+
 .tg-cell.sel .tg-thumb {
     box-shadow: 0 0 0 2px var(--accent);
 }
@@ -207,6 +233,11 @@ export default {
 .tg-dir-icon {
     width: 40%;
     color: var(--ink-3);
+}
+
+.tg-note-icon {
+    width: 34%;
+    color: var(--accent);
 }
 
 .tg-dir-icon >>> svg {

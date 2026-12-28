@@ -24,11 +24,15 @@ use crate::AppState;
 const PHOTO_LABEL: &str = "喵喵相册";
 const PHOTO_ROOT: &str = "G:/喵喵相册";
 const VIDEO_LABEL: &str = "Sing Along";
+const MUSIC_LABEL: &str = "音乐";
 const THUMB_SIZE: u32 = 320;
 const LIST_TIMEOUT: Duration = Duration::from_secs(20);
 
 const IMG_EXT: [&str; 6] = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"];
 const VIDEO_EXT: [&str; 6] = [".mp4", ".webm", ".mkv", ".mov", ".m4v", ".avi"];
+const AUDIO_EXT: [&str; 8] = [
+    ".mp3", ".m4a", ".aac", ".flac", ".wav", ".ogg", ".opus", ".wma",
+];
 
 // ---- path validation -----------------------------------------------------
 
@@ -109,6 +113,19 @@ fn video_mime(name: &str) -> &'static str {
         ".mkv" => "video/x-matroska",
         ".mov" => "video/quicktime",
         _ => "video/mp4",
+    }
+}
+
+fn audio_mime(name: &str) -> &'static str {
+    match ext_lower(name).as_str() {
+        ".m4a" => "audio/mp4",
+        ".aac" => "audio/aac",
+        ".flac" => "audio/flac",
+        ".wav" => "audio/wav",
+        ".ogg" => "audio/ogg",
+        ".opus" => "audio/opus",
+        ".wma" => "audio/x-ms-wma",
+        _ => "audio/mpeg",
     }
 }
 
@@ -306,6 +323,50 @@ pub async fn handle_videos(
                 smf_encode(&smf_abs(&root, &rel, &name))
             );
             send_remote_range(st, headers, &url, video_mime(&name), "取视频失败：").await
+        }
+        _ => text_response(404, "404"),
+    }
+}
+
+/// 音乐：列表 + 音频流。
+///
+/// 音乐没有缩略图也没有专辑封面（share-my-file 的 /api/thumb 对音频是 404，
+/// 这些 mp3 里也没有 ID3 的 APIC 封面帧），所以前端只用文字和一个音符图标。
+pub async fn handle_music(
+    st: &AppState,
+    headers: &HeaderMap,
+    action: &str,
+    q: &[(String, String)],
+) -> Response {
+    let rel = match safe_rel(&qget(q, "dir").unwrap_or_default()) {
+        Some(r) => r,
+        None => return text_response(403, "403 forbidden"),
+    };
+    let root = st.smf_music_root.clone();
+
+    if action == "list" {
+        return match list_smf(st, &root, &rel, &AUDIO_EXT).await {
+            Some((dirs, files)) => json_response(
+                200,
+                &json!({ "label": MUSIC_LABEL, "dir": rel, "dirs": dirs, "files": files }),
+            ),
+            None => json_error(502, "list failed"),
+        };
+    }
+
+    let name = qget(q, "file").unwrap_or_default();
+    if !safe_name(&name, &AUDIO_EXT) {
+        return text_response(403, "403 forbidden");
+    }
+
+    match action {
+        "full" => {
+            let url = format!(
+                "{}/api/content/{}",
+                st.smf_base,
+                smf_encode(&smf_abs(&root, &rel, &name))
+            );
+            send_remote_range(st, headers, &url, audio_mime(&name), "取音频失败：").await
         }
         _ => text_response(404, "404"),
     }
