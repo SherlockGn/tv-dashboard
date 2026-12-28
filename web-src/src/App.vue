@@ -1,14 +1,7 @@
 <template>
     <div>
-        <!-- 照片轮播当背景（照片来自服务器 /photos 目录） -->
-        <div class="bg photo" id="bg">
-            <div v-for="(p, i) in photos" :key="p.url" class="photo-slide" :class="{ on: i === slideIdx }"
-                :style="photoStyle(p)"></div>
-            <div class="photo-scrim"></div>
-        </div>
-        <div class="glow g1"></div>
-        <div class="glow g2"></div>
-        <div class="glow g3"></div>
+        <!-- 天气背景（canvas 动画，省电模式下停掉） -->
+        <weather-bg :code="weather.code" :wind="weather.wind" :server-time="weather.updated" :debug-weather="bgDebugWeather" :paused="psActive"></weather-bg>
 
         <header class="head">
             <span class="city">{{ weather.city || '--' }}</span>
@@ -52,6 +45,7 @@
 
 <script>
 import AppList from './components/AppList.vue';
+import WeatherBg from './components/WeatherBg.vue';
 import { APPS } from './apps';
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -62,9 +56,6 @@ const MOCK = (function () {
     const m = /[?&]mock=(\d{4})-(\d{2})-(\d{2})/.exec(location.search);
     return m ? m[1] + '-' + m[2] + '-' + m[3] : '';
 })();
-
-// 背景照片暂时关掉（图片文件还留在 photos/ 里，改回 true 就恢复）
-const SHOW_PHOTOS = false;
 
 /* ---------- 省电模式参数 ----------
  * 默认 0:00–6:00：屏幕换成纯黑底（只留一个很淡的时钟），
@@ -82,6 +73,27 @@ const HOLD_MS = 600;
 // 非响应式状态（单实例，放模块级就行）
 let psWakeUntil = 0;
 let pollTimers = [];
+
+/* 调试用：仪表盘上按【上】依次切换背景天气（不在界面显示）。
+ * 覆盖库里支持的全部场景：晴/多云/阴/雾/霾/雨(三级)/雷雨/雪(三级)/雨夹雪/冰雹/大风。 */
+const BG_DEBUG_WEATHERS = [
+    null,
+    { weather: 'sunny' },
+    { weather: 'partlyCloudy' },
+    { weather: 'overcast' },
+    { weather: 'fog', fogLevel: 3 },
+    { weather: 'smog', smogLevel: 3 },
+    { weather: 'rain', rainLevel: 2 },
+    { weather: 'rain', rainLevel: 5 },
+    { weather: 'rain', rainLevel: 9 },
+    { weather: 'thunderstorm' },
+    { weather: 'snow', snowLevel: 2 },
+    { weather: 'snow', snowLevel: 5 },
+    { weather: 'snow', snowLevel: 9 },
+    { weather: 'sleet' },
+    { weather: 'hail', hailLevel: 3 },
+    { weather: 'gale', windLevel: 12 }
+];
 
 const KEYMAP = {
     ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT',
@@ -145,7 +157,7 @@ function pad(n) {
 
 export default {
     name: 'App',
-    components: { AppList },
+    components: { AppList, WeatherBg },
     data() {
         return {
             now: new Date(),
@@ -159,12 +171,12 @@ export default {
                 humidity: null,
                 wind: null,
                 aqiText: '--',
-                pm25: null
+                pm25: null,
+                updated: null
             },
             birthdays: [],
+            bgDebug: 0,
             psActive: false,
-            photos: [],
-            slideIdx: 0,
             apps: APPS,
             appIndex: 0,
             appListOpen: false,
@@ -172,6 +184,9 @@ export default {
         };
     },
     computed: {
+        bgDebugWeather() {
+            return BG_DEBUG_WEATHERS[this.bgDebug] || null;
+        },
         timeStr() {
             return pad(this.now.getHours()) + ':' + pad(this.now.getMinutes());
         },
@@ -248,7 +263,6 @@ export default {
             this.loadBirthdays();
             this.startPolling();
         }
-        this.loadPhotos();
 
         // APK 宿主接口：按键先过省电模式（在省电模式里任意键只负责唤醒），再走应用路由
         // repeat：true 表示这是按住不放自动重复的那一下（遥控器会一直重复发）
@@ -338,7 +352,7 @@ export default {
                 this.startHold(repeat);
                 return;
             }
-            this.routeKey(name);
+            this.routeKey(name, repeat);
         },
         startHold(repeat) {
             if (repeat) {
@@ -431,7 +445,7 @@ export default {
             return was;
         },
         /* ---------- 应用宿主 ---------- */
-        routeKey(name) {
+        routeKey(name, repeat) {
             const ref = this.$refs.app;
             if (this.activeApp) {
                 if (ref && ref.handleKey && ref.handleKey(name)) {
@@ -466,7 +480,15 @@ export default {
             if (name === 'DOWN') {
                 this.appIndex = 0;
                 this.appListOpen = true;
+                return;
             }
+            // 调试：仪表盘上按【上】依次切换背景天气（不在界面显示），按住不放不连切
+            if (name === 'UP' && !repeat) {
+                this.cycleBgWeather();
+            }
+        },
+        cycleBgWeather() {
+            this.bgDebug = (this.bgDebug + 1) % BG_DEBUG_WEATHERS.length;
         },
         routeBack() {
             const ref = this.$refs.app;
@@ -507,7 +529,8 @@ export default {
                 humidity: d.humidity,
                 wind: d.wind,
                 aqiText: d.aqiText || '--',
-                pm25: d.pm25
+                pm25: d.pm25,
+                updated: d.updated || null
             };
         },
         loadWeather() {
@@ -539,147 +562,12 @@ export default {
                 .catch(() => {
                     this.birthdays = [];
                 });
-        },
-        /* ---------- 照片轮播（暂时关闭） ---------- */
-        photoStyle(p) {
-            return { backgroundImage: 'url("' + p.url + '")' };
-        },
-        loadPhotos() {
-            if (!SHOW_PHOTOS || typeof fetch !== 'function') {
-                return;
-            }
-            fetch('/api/photos')
-                .then((r) => r.json())
-                .then((list) => {
-                    if (list && list.length) {
-                        this.photos = list;
-                        this.slideIdx = 0;
-                        this._photoTimer = setInterval(() => {
-                            this.slideIdx = (this.slideIdx + 1) % this.photos.length;
-                        }, 6000);
-                    }
-                })
-                .catch(() => { /* 没照片就算了，只留光晕 */ });
         }
     }
 };
 </script>
 
 <style scoped>
-
-/* ---------- 照片轮播（背景） ---------- */
-.photo {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    background: var(--plane);
-}
-
-.photo-slide {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    opacity: 0;
-    transform: scale(1.06);
-    transition: opacity 0.9s ease;
-    background-size: cover;
-    background-position: center;
-}
-
-.photo-slide.on {
-    opacity: 1;
-    animation: kenburns 6s linear forwards;
-}
-
-@keyframes kenburns {
-    from {
-        transform: scale(1.06);
-    }
-
-    to {
-        transform: scale(1);
-    }
-}
-
-/* 暗蒙版：中心压暗保证主角数字清楚，四周留出照片 */
-.photo-scrim {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background:
-        radial-gradient(58% 52% at 50% 52%, rgba(11, 13, 18, 0.70) 0%, rgba(11, 13, 18, 0.28) 72%, rgba(11, 13, 18, 0) 100%),
-        linear-gradient(180deg, rgba(11, 13, 18, 0.68) 0%, rgba(11, 13, 18, 0.76) 55%, rgba(11, 13, 18, 0.94) 100%);
-}
-
-/* ---------- 环境光晕 ---------- */
-.glow {
-    position: absolute;
-    border-radius: 50%;
-}
-
-.g1 {
-    top: -34vw;
-    left: -10vw;
-    width: 74vw;
-    height: 74vw;
-    background: radial-gradient(closest-side, rgba(57, 135, 229, 0.34) 0%, rgba(57, 135, 229, 0) 100%);
-    animation: drift1 12s ease-in-out infinite alternate;
-}
-
-.g2 {
-    top: 6vw;
-    right: -24vw;
-    width: 64vw;
-    height: 64vw;
-    background: radial-gradient(closest-side, rgba(123, 63, 228, 0.26) 0%, rgba(123, 63, 228, 0) 100%);
-    animation: drift2 14s ease-in-out infinite alternate;
-}
-
-.g3 {
-    bottom: -36vw;
-    left: 20vw;
-    width: 70vw;
-    height: 70vw;
-    background: radial-gradient(closest-side, rgba(12, 163, 12, 0.16) 0%, rgba(12, 163, 12, 0) 100%);
-    animation: drift3 11s ease-in-out infinite alternate;
-}
-
-@keyframes drift1 {
-    from {
-        transform: translate3d(0, 0, 0);
-    }
-
-    to {
-        transform: translate3d(14vw, 6vw, 0);
-    }
-}
-
-@keyframes drift2 {
-    from {
-        transform: translate3d(0, 0, 0);
-    }
-
-    to {
-        transform: translate3d(-12vw, 10vw, 0);
-    }
-}
-
-@keyframes drift3 {
-    from {
-        transform: translate3d(0, 0, 0);
-    }
-
-    to {
-        transform: translate3d(-8vw, -8vw, 0);
-    }
-}
 
 /* ---------- 顶栏：城市 / 时钟 / 日期 ---------- */
 .head {
