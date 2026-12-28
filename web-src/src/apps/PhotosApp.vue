@@ -50,6 +50,8 @@ export default {
             viewIdx: 0,
             loading: false,
             fullLoaded: false,
+            dirStack: [],        // 每进一层文件夹就记下它是第几个，退回去时用
+            pendingSel: -1,      // 目录加载完要恢复的光标位置
             hintText: ''
         };
     },
@@ -114,6 +116,9 @@ export default {
                     this.files = (d && d.files) || [];
                     this.loading = false;
                     this.renderHint();
+                    // 目录换了一层，网格会自己把光标弹回第一个，这里再定回去
+                    this.restoreSel(this.pendingSel);
+                    this.pendingSel = -1;
                 })
                 .catch(() => {
                     this.dirs = [];
@@ -133,10 +138,24 @@ export default {
         openItem(it) {
             if (it.kind === 'dir') {
                 const p = this.path ? this.path + '/' + it.name : it.name;
+                // 记下这个文件夹在上一层是第几个，退回来时光标还停在它身上
+                this.dirStack.push(this.items.indexOf(it));
                 this.loadDir(p);
                 return;
             }
             this.openView(this.files.indexOf(it.file));
+        },
+        /* 指定光标位置（网格内容变了之后调用） */
+        restoreSel(idx) {
+            if (idx < 0) {
+                return;
+            }
+            this.$nextTick(() => {
+                const g = this.$refs.grid;
+                if (g && g.select) {
+                    g.select(idx);
+                }
+            });
         },
         /* ---------- 按键 ---------- */
         handleKey(name) {
@@ -162,6 +181,8 @@ export default {
             this.mode = 'browse';
             this.fullLoaded = false;
             this.renderHint();
+            // 回到列表后，光标还停在这张图上（网格是被重新创建的，要重新指定）
+            this.restoreSel(this.dirs.length + this.viewIdx);
         },
         step(d) {
             const n = this.files.length;
@@ -181,6 +202,8 @@ export default {
             if (this.path) {
                 const parts = this.path.split('/');
                 parts.pop();
+                // 退回上一层，光标停在刚才进去的那个文件夹上
+                this.pendingSel = this.dirStack.length ? this.dirStack.pop() : -1;
                 this.loadDir(parts.join('/'));
                 return true;
             }

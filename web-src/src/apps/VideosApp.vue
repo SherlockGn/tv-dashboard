@@ -50,6 +50,9 @@ export default {
             current: null,
             mutedByFallback: false,
             hintText: '方向键选择 · OK 打开 · 返回退出',
+            lastIdx: 0,          // 刚才选中的那一项，回到列表时用它恢复光标
+            dirStack: [],        // 每进一层文件夹就记下它是第几个，退回去时用
+            pendingSel: -1,      // 目录加载完要恢复的光标位置
             progressPct: 0,
             progressTime: '00:00 / 00:00'
         };
@@ -136,6 +139,9 @@ export default {
                     this.dirs = (d && d.dirs) || [];
                     this.files = (d && d.files) || [];
                     this.renderHint();
+                    // 目录换了一层，网格会自己把光标弹回第一个，这里再定回去
+                    this.restoreSel(this.pendingSel);
+                    this.pendingSel = -1;
                 })
                 .catch(() => {
                     this.dirs = [];
@@ -147,10 +153,25 @@ export default {
         openItem(it) {
             if (it.kind === 'dir') {
                 const p = this.path ? this.path + '/' + it.name : it.name;
+                // 记下这个文件夹在上一层是第几个，退回来时光标还停在它身上
+                this.dirStack.push(this.items.indexOf(it));
                 this.loadDir(p);
                 return;
             }
+            this.lastIdx = this.items.indexOf(it);
             this.play(it.video);
+        },
+        /* 指定光标位置（网格内容变了之后调用） */
+        restoreSel(idx) {
+            if (idx < 0) {
+                return;
+            }
+            this.$nextTick(() => {
+                const g = this.$refs.grid;
+                if (g && g.select) {
+                    g.select(idx);
+                }
+            });
         },
         /* ---------- 播放 ---------- */
         play(file) {
@@ -207,6 +228,8 @@ export default {
             this.stopVideo();
             this.mode = 'browse';
             this.renderHint();
+            // 回到列表后，光标还停在刚才那个视频上（网格是被重新创建的，要重新指定）
+            this.restoreSel(this.lastIdx);
         },
         togglePlay() {
             const v = this.$refs.video;
@@ -283,6 +306,8 @@ export default {
             if (this.path) {
                 const parts = this.path.split('/');
                 parts.pop();
+                // 退回上一层，光标停在刚才进去的那个文件夹上
+                this.pendingSel = this.dirStack.length ? this.dirStack.pop() : -1;
                 this.loadDir(parts.join('/'));
                 return true;
             }

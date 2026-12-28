@@ -198,7 +198,8 @@ export default {
     top: 5.8vw;
     left: 1.4vw;
     right: 1.4vw;
-    bottom: 3.6vw;
+    /* 高度跟着内容走：表格固定 6 行，用四边定位撑出来的多余高度会让左边框在表格下方多出一截 */
+    height: auto;
     display: flex;
     flex-wrap: wrap;
     align-content: flex-start;
