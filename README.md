@@ -72,17 +72,27 @@
 | `birthday_api` | 生日服务地址，默认 `http://127.0.0.1:8080` |
 | `smf_base` | 文件服务（share-my-file）地址 |
 | `photo.root` / `video.root` / `music.root` | 照片、视频、音乐在文件服务上的根目录 |
-| `photo.label` / `video.label` / `music.label` | 界面上显示的名字；不写或留空就显示根目录的文件夹名 |
+| `photo.label` / `video.label` / `music.label` | 界面上显示的名字；省略或留空时显示 `root` 的最后一个文件夹名（比如 `root` 是 `D:/photos`，界面就显示 `photos`） |
 | `weather.city` / `weather.lat` / `weather.lon` | 天气显示的城市名和经纬度 |
 | `rapfi_dir` | 五子棋电脑对手引擎所在目录，默认 `rapfi` |
 
-存档（`saves/`）、纪念日（`anniversaries.json`）、节假日（`holidays.json`）和 `rapfi/` 也都放在 exe 同目录。
+服务端运行时会在 exe 同目录自动创建 `saves/` 保存游戏成绩，不用手动建。
+
+另外两个数据文件也放在 exe 同目录：`holidays.json` 由 `tools/gen-holidays.js` 生成；`anniversaries.json` 自己写：
+
+```json
+[
+  { "month": 5, "day": 20, "name": "纪念日一" },
+  { "month": 10, "day": 1, "name": "纪念日二" }
+]
+```
 
 ### 外部服务
 
-- **生日服务（birthday）**：一个单独的小服务，提供生日名单。仪表盘的生日胶囊、日历里的生日标记都来自它，地址配在 `birthday_api`。连不上时其他功能照常，只是不显示生日。
-- **文件服务（share-my-file）**：照片、视频、音乐都存在运行 share-my-file 的机器上，由服务端转发到电视。`smf_base` 是它的地址，`photo.root`、`video.root`、`music.root` 分别是照片、视频、音乐在它上面的根目录。
-- **Rapfi**：五子棋的电脑对手引擎（开源五子棋 AI），放在 exe 同目录的 `rapfi/` 里（`rapfi_dir` 可改）。没放引擎时其他功能照常，只是五子棋不能和电脑下。
+- **天气（Open-Meteo）**：天气和空气质量数据来自 Open-Meteo 的免费接口（不需要 key）：`https://api.open-meteo.com/v1/forecast` 和 `https://air-quality-api.open-meteo.com/v1/air-quality`。按 `weather.lat`、`weather.lon` 查，`weather.city` 只是显示的名字。连不上时天气显示不出来。
+- **生日服务（birthday）**：一个自己另外部署的小服务，提供生日名单，默认地址 `http://127.0.0.1:8080`，地址配在 `birthday_api`。仪表盘的生日胶囊、日历里的生日标记都来自它。连不上时其他功能照常，只是不显示生日。
+- **文件服务（share-my-file）**：自己部署的文件服务，照片、视频、音乐都存在运行 share-my-file 的机器上，由服务端转发到电视。`smf_base` 是它的地址，`photo.root`、`video.root`、`music.root` 分别是照片、视频、音乐在它上面的根目录。
+- **Rapfi**：五子棋的电脑对手引擎（开源五子棋 AI），仓库里不带，需要自己下载后放到 exe 同目录的 `rapfi/` 里（`rapfi_dir` 可改）。没放引擎时其他功能照常，只是五子棋不能和电脑下。
 
 ## 连不上服务器
 
