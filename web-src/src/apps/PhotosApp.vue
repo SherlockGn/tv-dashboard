@@ -28,10 +28,8 @@
 <script>
 /* 照片浏览 app：按文件夹一层层进去看图。
  *
- * 数据源由服务端决定（tools/photos.js 里的 ACTIVE），前端不传 src：
- *   'smf'   = 分享机器上的 G:/喵喵相册（经 share-my-file 的 HTTP 接口）
- *   'local' = 本仓库的 photos/ 目录
- * 源的名字也由服务端在 /api/pb/list 的 label 里给。
+ * 数据源固定是分享机器上的 G:/喵喵相册（经 share-my-file 的 HTTP 接口），
+ * 前端不传 src，源的名字由服务端在 /api/pb/list 的 label 里给。
  *
  * 目录只列一层：进文件夹看它里面的图片，不做递归汇总。
  */

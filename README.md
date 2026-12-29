@@ -44,30 +44,26 @@ web-src/                  ← 仪表盘本体（Vue 2.7 + Vite）
         ├── WordGuessApp.vue  猜单词：吊死鬼玩法，遥控器在屏幕键盘上选字母
         ├── calendarPuzzleLayout.mjs 日历棋盘 + 10 块拼图的数据
         └── calendarSolver.mjs     精确覆盖求解器（验证 2604 个日期组合都有解）
-dist/                    ← 构建产物（不入库），server/ 从这里发页面
+dist/                    ← 构建产物（不入库），编译服务端时 build.rs 把它打包进 exe
 server/                  ← Rust 服务端（axum）：静态页面 + 天气/生日/日历/照片/视频/五子棋/存档
 ├── Cargo.toml
+├── build.rs           把 dist/ 打包进 exe（生成 include_bytes! 表）
 └── src/
-    ├── main.rs          路由、静态文件、照片/视频列表、生日/纪念日
+    ├── main.rs          路由、静态页面、生日/纪念日
     ├── weather.rs       天气/空气质量抓取 + 缓存
-    ├── media.rs         照片/视频浏览后端（share-my-file 转发 + Range 透传）
+    ├── media.rs         照片/视频/音乐浏览后端（share-my-file 转发 + Range 透传）
     ├── calendar.rs      日历后端：整月的生日/纪念日/节假日/调休 + 农历
     ├── lunar.rs         农历换算（来自 birthday 项目）
     ├── gomoku.rs        五子棋 AI：无状态封装 Rapfi 引擎（/api/gomoku/move）
     ├── saves.rs         通用存档 /api/save/<app>
     └── util.rs          响应、编码、Range 等公共工具
 rapfi/                   ← 五子棋引擎 Rapfi 二进制 + 权重（GPL-3.0，不入库，见下文）
-photos/                  ← 轮播照片（jpg/png/webp，按文件名排序播放）
-videos/                  ← 视频，按子文件夹分组（转码产物，不入库）
 holidays.json            ← 法定节假日 + 调休上班日（2016-2027，入库）
 tools/
 ├── calendar-verify.mjs 校验日历拼图：2604 个日期组合是否都有解
 ├── gen-holidays.js    更新 holidays.json：从 npm 拉最新 chinese-holidays 重新生成
 ├── mkthumbs.js       批量预热缩略图（走 share-my-file 的 /api/thumb）
 ├── transcode.js       视频转码：任意格式 → VP9/WebM
-├── videothumbs.js     视频缩略图：videos/.thumb/<guid>.jpg（Windows Shell 缩略图接口）
-├── shellthumbs.ps1    上面的 PowerShell 实现（IShellItemImageFactory）
-├── videoguid.js       视频相对路径 → guid（videothumbs 用；服务端 gomoku 之外也有同一套算法）
 ├── tvscreen.js        截电视屏幕（adb screencap → PNG）
 ├── gen-icons.js       生成图标/横幅的 PNG（零依赖）
 └── ci-watch.js        监控 GitHub Actions 运行
@@ -95,7 +91,7 @@ server/target/release/tvdash-server.exe 9000   # 换端口
 ```
 
 要用系统证书访问外网（本机装了 MITM 代理）不用额外参数，Rust 端用系统证书库（native-tls）。
-服务端按仓库根目录找 `dist/`、`photos/`、`videos/`、`saves/`、`rapfi/` 等目录（也可以用环境变量
+服务端按仓库根目录找 `saves/`、`rapfi/` 等目录（也可以用环境变量
 `TVDASH_ROOT` 指定仓库根目录）。
 
 输出里的局域网地址就是电视要访问的地址。
@@ -130,23 +126,12 @@ GET /api/weather
 天气缓存 5 分钟，网页每 10 分钟取一次（数据最老 10 分钟）。位置写死在 `server/src/weather.rs`，
 要换地方改那里的城市名和经纬度并重新编译即可。
 
-## 照片轮播
-
-把照片丢进 `photos/` 就行，服务器会列表并按文件名排序播放：
-
-```
-GET /api/photos
-→ [{"name":"p1015.jpg","url":"/photos/p1015.jpg"}]
-```
-
-图片本身走 `GET /photos/<文件名>`。目录为空就只显示光晕，不显示照片层。
-
 ## 照片浏览
 
 仪表盘里的「照片」app：把相册按文件夹一层层翻进去看图。
 
 - 数据源在**服务端**定（`server/src/media.rs` 顶部），前端不传 `src`：
-  - 当前固定走 `smf` = 分享机器上的 `G:/喵喵相册`（本机没挂 G 盘，经 share-my-file 的 HTTP 接口转发）
+  固定走 `smf` = 分享机器上的 `G:/喵喵相册`（本机没挂 G 盘，经 share-my-file 的 HTTP 接口转发）
 
   换相册改 `PHOTO_ROOT`，**改完重新编译服务端即可，不用重编前端**。
   源的名字（`喵喵相册`）也由服务端在 `/api/pb/list` 的 `label` 里给。
@@ -167,9 +152,8 @@ GET /api/pb/full?dir=百日&file=xxx.jpg          大图（原图，不压缩）
 
 - 路径只允许在源根目录下面（不许 `..`、不许绝对路径），文件名不许带分隔符，越界一律挡掉。
 - **这层是纯转发**：不缓存、不压缩、不往磁盘写——不复制私人照片进仓库，也不起 ffmpeg。
-  - 缩略图：smf 源转发 `/api/thumb/{路径}?size=320`（缩略图由 share-my-file 自己生成、自己缓存）；
-    本地源直接给原文件。
-  - 大图：smf 源转发 `/api/content/{路径}`（原图，透传 Range）；本地源直接读文件。
+  - 缩略图：转发 `/api/thumb/{路径}?size=320`（缩略图由 share-my-file 自己生成、自己缓存）。
+  - 大图：转发 `/api/content/{路径}`（原图，透传 Range）。
 - 想把整个相册的缩略图在 smf 那边先预热一遍：`node tools/mkthumbs.js`（默认 `G:/喵喵相册`，只发 GET，不改任何文件；
   442 张约 3 分钟，预热后单张 ~0.09s，`/api/cache` 会涨三四十 MB）。
 
@@ -454,31 +438,23 @@ POST /api/save/<app>       请求体是 JSON 对象，顶层字段合并后写�
 
 `<app>` 只允许字母数字下划线横线；数据落在仓库根目录 `saves/<app>.json`（已 gitignore）。
 
-- 服务器接口：`GET /api/videos` 给列表，`GET /videos/<文件夹>/<文件名>` 取文件
-  （支持 Range / 206，所以能拖进度、能快进快退），
-  `GET /vthumbs/<guid>.jpg` 取视频缩略图。
-- **格式必须是 VP9/WebM**：电视的 WebView（Chrome 66）虽然对 H.264 的
+## 视频
+
+视频源在分享机器上的 `G:/Sing Along`，经 share-my-file 转发（`SMF_VIDEO_ROOT` 可改）：
+
+```
+GET /api/vb/list?dir=<文件夹>              列一层
+   → { "label": "Sing Along", "dir": "", "dirs": [...], "files": [{"name","size"}] }
+GET /api/vb/thumb?dir=<文件夹>&file=<文件名>  缩略图（share-my-file 的 /api/thumb，长边 320）
+GET /api/vb/full?dir=<文件夹>&file=<文件名>   视频（支持 Range / 206，能拖进度）
+```
+
+- 这层是纯转发：不缓存、不往磁盘写，缩略图由 share-my-file 自己生成。
+- **电视能解的格式只有 VP9/WebM**：电视的 WebView（Chrome 66）虽然对 H.264 的
   `canPlayType` 报 `probably`，实测解码直接失败
   （`DECODER_ERROR_NOT_SUPPORTED`）；VP9 1080p 实时无丢帧。
-  详见 `videos/README.md`。
 - 转码：`node tools/transcode.js "<源目录>"`，按源文件名的 `[分类]` 前缀分组，
   已转过的会自动跳过。
-
-### 视频缩略图
-
-缩略图平铺放在 `videos/.thumb/`，文件名是 guid。guid 由视频的相对路径算出来
-（`动画/Sleeping bunnies.webm` → md5 → UUID 格式），所以查找是 O(1)、不用索引文件：
-同一路径永远得到同一个 guid，直接拼 `.thumb/<guid>.jpg` 即可。前后端共用
-`tools/videoguid.js` 里的同一套算法，改路径会得到新 guid。
-
-- 生成：`npm run thumbs`（= `node tools/videothumbs.js`，已有的跳过，只补新的；
-  `--force` 全部重生成）。
-  走 Windows 资源管理器的 Shell 缩略图接口（`IShellItemImageFactory`），
-  实现见 `tools/shellthumbs.ps1`，**不用 ffmpeg**。
-- **产生必须 ahead of run**：缩略图在跑之前就生成好，不是运行时补的——
-  单独一个命令 `npm run thumbs`（仓库根目录），跑完再跑 app；
-  `npm run build` 不管缩略图。网页上仍拿不到图时（404 / 还没生成）用默认图顶着。
-- 缩略图不出库（`videos/*` 已 gitignore）。
 
 ### 为什么自己调 `play()`
 

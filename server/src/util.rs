@@ -1,15 +1,13 @@
 //! Shared HTTP helpers: responses, percent-encoding, query strings, MIME types,
-//! JS-like number/truthiness coercion, and Range file streaming.
+//! JS-like number/truthiness coercion.
 
 use std::path::Path;
 use std::time::Duration;
 
 use axum::body::Body;
-use axum::http::{header, HeaderMap};
+use axum::http::header;
 use axum::response::Response;
 use serde_json::{json, Value};
-use tokio::io::{AsyncReadExt, AsyncSeekExt};
-use tokio_util::io::ReaderStream;
 
 // ---- responses -----------------------------------------------------------
 
@@ -277,104 +275,6 @@ pub async fn http_get_json(
         }
     })?;
     serde_json::from_str(&text).map_err(|_| format!("返回的不是 JSON：{url}"))
-}
-
-// ---- Range file streaming ------------------------------------------------
-
-fn parse_range(r: &str, size: i64) -> Option<(i64, i64)> {
-    let pos = r.find("bytes=")?;
-    let rest = &r[pos + 6..];
-    let (left, right_part) = rest.split_once('-')?;
-    if !left.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let right_digits: String = right_part
-        .chars()
-        .take_while(|c| c.is_ascii_digit())
-        .collect();
-    let left_num: Option<i64> = if left.is_empty() {
-        None
-    } else {
-        Some(left.parse::<i64>().unwrap_or(i64::MAX))
-    };
-    let right_num: Option<i64> = if right_digits.is_empty() {
-        None
-    } else {
-        Some(right_digits.parse::<i64>().unwrap_or(i64::MAX))
-    };
-    let mut start = if left.is_empty() {
-        size.saturating_sub(right_num.unwrap_or(0))
-    } else {
-        left_num.unwrap_or(0)
-    };
-    let mut end = if right_num.is_none() || left.is_empty() {
-        size - 1
-    } else {
-        right_num.unwrap()
-    };
-    if end >= size {
-        end = size - 1;
-    }
-    if start < 0 {
-        start = 0;
-    }
-    Some((start, end))
-}
-
-/// Send a file with Range support (same quirks as the JS `sendFileRange`).
-pub async fn send_file_range(headers: &HeaderMap, file: &Path, mime: &str) -> Response {
-    let meta = match tokio::fs::metadata(file).await {
-        Ok(m) if m.is_file() => m,
-        _ => return text_response(404, "404"),
-    };
-    let size = meta.len() as i64;
-
-    if let Some(range) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
-        if let Some((start, end)) = parse_range(range, size) {
-            if start > end {
-                return Response::builder()
-                    .status(416)
-                    .header(header::CONTENT_RANGE, format!("bytes */{size}"))
-                    .body(Body::empty())
-                    .unwrap();
-            }
-            let len = (end - start + 1) as u64;
-            let mut f = match tokio::fs::File::open(file).await {
-                Ok(f) => f,
-                Err(_) => return text_response(404, "404"),
-            };
-            if f.seek(std::io::SeekFrom::Start(start as u64)).await.is_err() {
-                return text_response(404, "404");
-            }
-            let stream = ReaderStream::new(f.take(len));
-            return Response::builder()
-                .status(206)
-                .header(header::CONTENT_TYPE, mime)
-                .header(header::ACCEPT_RANGES, "bytes")
-                .header(header::CACHE_CONTROL, "no-store, must-revalidate")
-                .header(
-                    header::CONTENT_RANGE,
-                    format!("bytes {start}-{end}/{size}"),
-                )
-                .header(header::CONTENT_LENGTH, len.to_string())
-                .body(Body::from_stream(stream))
-                .unwrap();
-        }
-    }
-
-    let f = match tokio::fs::File::open(file).await {
-        Ok(f) => f,
-        Err(_) => return text_response(404, "404"),
-    };
-    let stream = ReaderStream::new(f);
-    Response::builder()
-        .status(200)
-        .header(header::CONTENT_TYPE, mime)
-        .header(header::ACCEPT_RANGES, "bytes")
-        .header(header::CACHE_CONTROL, "no-store, must-revalidate")
-        .header(header::CONTENT_LENGTH, size.to_string())
-        .body(Body::from_stream(stream))
-        .unwrap()
 }
 
 /// Read a whole file into memory and send it (404 with custom text on error).

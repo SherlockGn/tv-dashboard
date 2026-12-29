@@ -18,16 +18,6 @@ serve.err
 # 前端构建产物（web-src/ 跑 npm run build 生成）
 dist/
 
-# 照片（自己的照片，不入库）
-photos/*.jpg
-photos/*.jpeg
-photos/*.png
-photos/*.webp
-
-# 视频（转码产物，体积大，不入库；只保留说明文件）
-/videos/*
-!/videos/README.md
-
 # OS
 .DS_Store
 Thumbs.db

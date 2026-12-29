@@ -67,14 +67,6 @@ pub fn safe_name(name: &str, exts: &[&str]) -> bool {
     exts.contains(&ext_lower(name).as_str())
 }
 
-fn is_img(name: &str) -> bool {
-    IMG_EXT.contains(&ext_lower(name).as_str())
-}
-
-fn is_video(name: &str) -> bool {
-    VIDEO_EXT.contains(&ext_lower(name).as_str())
-}
-
 // ---- share-my-file paths -------------------------------------------------
 
 fn smf_encode(p: &str) -> String {

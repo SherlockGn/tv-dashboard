@@ -2,9 +2,9 @@
 //!
 //! Serves the static web page (baked into the exe at compile time, see
 //! `build.rs`) plus all dashboard APIs:
-//! weather, birthdays/anniversaries, calendar, photos, videos, gomoku AI and
-//! per-app saves. All paths are relative to the repository root (the directory
-//! containing `web-src/`, `dist/`, `photos/`, `saves/`, ...).
+//! weather, birthdays/anniversaries, calendar, photos/videos/music (all served
+//! through share-my-file), gomoku AI and per-app saves. All paths are relative
+//! to the repository root (the directory containing `web-src/`, `saves/`, ...).
 //!
 //!   tvdash-server          listen on 0.0.0.0:8000
 //!   tvdash-server 9000     listen on another port
@@ -49,19 +49,15 @@ use axum::extract::{Request, State};
 use axum::response::Response;
 use axum::Router;
 use chrono::{Datelike, Local, NaiveDate};
-use md5::{Digest, Md5};
 use serde_json::{json, Map, Value};
 
 use util::{
-    encode_uri_component, ext_lower, http_get_json, js_number, js_truthy, json_error, json_response,
-    bytes_response, mime_or_octet, num_coerce, parse_query, percent_decode, qget,
-    read_file_response, send_file_range, text_response,
+    bytes_response, http_get_json, js_number, js_truthy, json_error, json_response, mime_or_octet,
+    num_coerce, parse_query, percent_decode, qget, read_file_response, text_response,
 };
 
 pub struct AppState {
     pub dist_override: Option<PathBuf>,
-    pub photos: PathBuf,
-    pub videos: PathBuf,
     pub saves: PathBuf,
     pub anniversaries_file: PathBuf,
     pub holidays_file: PathBuf,
@@ -98,8 +94,6 @@ fn make_state(root: &Path) -> AppState {
             .ok()
             .filter(|s| !s.is_empty())
             .map(PathBuf::from),
-        photos: root.join("photos"),
-        videos: root.join("videos"),
         saves: root.join("saves"),
         anniversaries_file: root.join("anniversaries.json"),
         holidays_file: root.join("holidays.json"),
@@ -132,99 +126,6 @@ fn find_root() -> PathBuf {
         }
     }
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
-}
-
-// ---- photo list ----------------------------------------------------------
-
-const PHOTO_EXT: [&str; 4] = [".jpg", ".jpeg", ".png", ".webp"];
-const VIDEO_EXT: [&str; 2] = [".webm", ".mp4"];
-
-fn list_photos(st: &AppState) -> Value {
-    let mut names: Vec<String> = Vec::new();
-    if let Ok(rd) = std::fs::read_dir(&st.photos) {
-        for e in rd.flatten() {
-            let name = e.file_name().to_string_lossy().to_string();
-            if PHOTO_EXT.contains(&ext_lower(&name).as_str()) {
-                names.push(name);
-            }
-        }
-    }
-    names.sort();
-    Value::Array(
-        names
-            .into_iter()
-            .map(|n| json!({ "name": n, "url": format!("/photos/{}", encode_uri_component(&n)) }))
-            .collect(),
-    )
-}
-
-// ---- video list ----------------------------------------------------------
-
-fn video_guid(rel: &str) -> String {
-    let rel = rel.replace('\\', "/");
-    let mut hasher = Md5::new();
-    hasher.update(rel.as_bytes());
-    let digest = hasher.finalize();
-    let h: String = digest.iter().map(|b| format!("{b:02x}")).collect();
-    let ch = |i: usize| h.as_bytes()[i] as char;
-    let variant = format!("{:x}", (ch(16).to_digit(16).unwrap_or(0) & 3) | 8);
-    format!(
-        "{}-{}-5{}-{}{}-{}",
-        &h[0..8],
-        &h[8..12],
-        &h[13..16],
-        variant,
-        &h[17..20],
-        &h[20..32]
-    )
-}
-
-fn list_videos(st: &AppState) -> Value {
-    let mut dirs: Vec<String> = Vec::new();
-    if let Ok(rd) = std::fs::read_dir(&st.videos) {
-        for e in rd.flatten() {
-            let name = e.file_name().to_string_lossy().to_string();
-            if name.starts_with('.') {
-                continue;
-            }
-            if e.path().is_dir() {
-                dirs.push(name);
-            }
-        }
-    }
-    dirs.sort();
-
-    let mut out: Vec<Value> = Vec::new();
-    for dir in dirs {
-        let mut names: Vec<String> = Vec::new();
-        if let Ok(rd) = std::fs::read_dir(st.videos.join(&dir)) {
-            for e in rd.flatten() {
-                let name = e.file_name().to_string_lossy().to_string();
-                if VIDEO_EXT.contains(&ext_lower(&name).as_str()) {
-                    names.push(name);
-                }
-            }
-        }
-        names.sort();
-        let files: Vec<Value> = names
-            .into_iter()
-            .map(|n| {
-                let rel = format!("{dir}/{n}");
-                let ext = ext_lower(&n);
-                json!({
-                    "name": n,
-                    "path": rel,
-                    "url": format!("/videos/{}/{}", encode_uri_component(&dir), encode_uri_component(&n)),
-                    "thumb": format!("/vthumbs/{}.jpg", video_guid(&rel)),
-                    "playable": ext == ".webm"
-                })
-            })
-            .collect();
-        if !files.is_empty() {
-            out.push(json!({ "name": dir, "files": files }));
-        }
-    }
-    Value::Array(out)
 }
 
 // ---- birthdays / anniversaries -------------------------------------------
@@ -358,15 +259,6 @@ fn normalize_static(url_path: &str) -> String {
     stack.join("/")
 }
 
-fn valid_thumb_name(name: &str) -> bool {
-    let b = name.as_bytes();
-    b.len() == 40
-        && name.ends_with(".jpg")
-        && b[..36]
-            .iter()
-            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c) || *c == b'-')
-}
-
 // ---- router --------------------------------------------------------------
 
 async fn handle(State(st): State<Arc<AppState>>, req: Request) -> Response {
@@ -392,10 +284,6 @@ async fn handle(State(st): State<Arc<AppState>>, req: Request) -> Response {
                 json_error(502, &e)
             }
         };
-    }
-
-    if url_path == "/api/photos" {
-        return json_response(200, &list_photos(&st));
     }
 
     if let Some(action) = url_path.strip_prefix("/api/pb/") {
@@ -441,42 +329,6 @@ async fn handle(State(st): State<Arc<AppState>>, req: Request) -> Response {
         return json_response(200, &calendar::month_data(&st, &birthdays, year, month));
     }
 
-    if url_path == "/api/videos" {
-        return json_response(200, &list_videos(&st));
-    }
-
-    if let Some(rest) = url_path.strip_prefix("/vthumbs/") {
-        let name = rest.rsplit(['/', '\\']).next().unwrap_or("");
-        if !valid_thumb_name(name) {
-            return text_response(404, "404 not found");
-        }
-        let file = st.videos.join(".thumb").join(name);
-        if !file.exists() {
-            return text_response(404, "404 not found");
-        }
-        return send_file_range(&headers, &file, "image/jpeg").await;
-    }
-
-    if let Some(rest) = url_path.strip_prefix("/videos/") {
-        let rel = match percent_decode(rest) {
-            Some(r) => r,
-            None => return text_response(400, "400 bad request"),
-        };
-        if rel.contains("..") || rel.contains('\0') {
-            return text_response(403, "403 forbidden");
-        }
-        let clean = rel.trim_start_matches(['/', '\\']);
-        if has_root_component(clean) {
-            return text_response(403, "403 forbidden");
-        }
-        let file = st.videos.join(clean);
-        if !file.starts_with(&st.videos) {
-            return text_response(403, "403 forbidden");
-        }
-        let mime = mime_or_octet(&file.to_string_lossy());
-        return send_file_range(&headers, &file, mime).await;
-    }
-
     if url_path == "/api/gomoku/move" {
         return gomoku::handle(&st, &method, req.into_body()).await;
     }
@@ -489,26 +341,6 @@ async fn handle(State(st): State<Arc<AppState>>, req: Request) -> Response {
     if url_path == "/api/birthdays" {
         let data = today_birthdays(&st, qget(&q, "mock")).await;
         return json_response(200, &Value::Array(data));
-    }
-
-    if let Some(rest) = url_path.strip_prefix("/photos/") {
-        let name = match percent_decode(rest) {
-            Some(n) => n,
-            None => return text_response(400, "400 bad request"),
-        };
-        if name.contains("..") || name.contains('\0') {
-            return text_response(403, "403 forbidden");
-        }
-        let clean = name.trim_start_matches(['/', '\\']);
-        if has_root_component(clean) {
-            return text_response(403, "403 forbidden");
-        }
-        let file = st.photos.join(clean);
-        if !file.starts_with(&st.photos) {
-            return text_response(403, "403 forbidden");
-        }
-        let mime = mime_or_octet(&file.to_string_lossy());
-        return read_file_response(&file, mime, &format!("404 {name}")).await;
     }
 
     // Static web page: the copy baked into the exe, or the directory named by
