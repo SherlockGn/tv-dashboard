@@ -45,6 +45,7 @@
         </div>
 
         <div class="mhint">{{ hintText }}</div>
+        <toast :msg="toastMsg"></toast>
         <audio ref="audio" preload="auto"></audio>
     </section>
 </template>
@@ -61,9 +62,10 @@
  *
  * 遥控器：
  *   浏览：方向键选择，OK 进文件夹 / 放歌
- *   播放：左右上一首/下一首，上下音量，OK 暂停/继续，返回回列表
+ *   播放：左右上一首/下一首，上下音量，OK 暂停/继续，长按 OK 换播放模式，返回回列表
  */
 import ThumbGrid from '../components/ThumbGrid.vue';
+import Toast from '../components/Toast.vue';
 
 /* 显示时去掉扩展名 */
 function baseName(name) {
@@ -71,9 +73,17 @@ function baseName(name) {
     return i > 0 ? name.slice(0, i) : name;
 }
 
+/* 播放模式（长按 OK 在这三种之间循环切换）：
+ *   list  列表循环：按歌单顺序播，播到最后一个回到第一个
+ *   one   单曲循环：一直重播当前这首
+ *   once  单曲播放：当前这首播一遍就停
+ */
+const PLAY_MODES = ['list', 'one', 'once'];
+const MODE_NAMES = { list: '列表循环', one: '单曲循环', once: '单曲播放' };
+
 export default {
     name: 'MusicApp',
-    components: { ThumbGrid },
+    components: { ThumbGrid, Toast },
     data() {
         return {
             path: '',              // 相对源根的路径，'' = 根目录
@@ -91,6 +101,8 @@ export default {
             pendingSel: -1,      // 目录加载完要恢复的光标位置
             // 音乐母带比视频响 12 dB（实测 -8 LUFS vs -20 LUFS），按视频的听感对齐
             volume: 0.25,
+            playMode: 'list',       // list 列表循环 | one 单曲循环 | once 单曲播放
+            toastMsg: '',          // 切模式时的大字提示
             hintText: '方向键选择 · OK 播放 · 返回退出'
         };
     },
@@ -162,10 +174,11 @@ export default {
         },
         renderHint() {
             if (this.mode === 'play') {
-                this.hintText = '左右上一首下一首 · 上下音量 · OK 暂停 · 返回回列表';
+                this.hintText = '左右上一首下一首 · 上下音量 · OK 暂停 · 长按OK 模式:' +
+                    MODE_NAMES[this.playMode] + ' · 返回回列表';
                 return;
             }
-            this.hintText = '方向键选择 · OK 播放 · 返回退出';
+            this.hintText = '方向键选择 · OK 播放 · 模式:' + MODE_NAMES[this.playMode] + ' · 返回退出';
         },
         /* ---------- 列表 ---------- */
         loadDir(dir) {
@@ -255,37 +268,30 @@ export default {
                 if (a.muted) {
                     a.muted = false;
                 }
+                // 播完了又按 OK，从头再放一遍
+                if (a.ended) {
+                    a.currentTime = 0;
+                }
                 this.startPlay();
             } else {
                 a.pause();
             }
         },
-        /* 下一首：到头了就停 */
+        /* 下一首：到最后一个就绕回第一个（列表循环） */
         next() {
             if (!this.queue.length) {
                 return;
             }
-            if (this.qIndex + 1 >= this.queue.length) {
-                this.stopPlay();
-                return;
-            }
-            this.qIndex += 1;
+            this.qIndex = (this.qIndex + 1) % this.queue.length;
             this.playQueueIndex();
         },
+        /* 上一首：到第一个就绕回最后一个 */
         prev() {
             if (!this.queue.length) {
                 return;
             }
-            if (this.qIndex > 0) {
-                this.qIndex -= 1;
-                this.playQueueIndex();
-                return;
-            }
-            // 已经是第一首了，就从头再放一遍
-            const a = this.$refs.audio;
-            if (a.src) {
-                a.currentTime = 0;
-            }
+            this.qIndex = this.qIndex > 0 ? this.qIndex - 1 : this.queue.length - 1;
+            this.playQueueIndex();
         },
         playQueueIndex() {
             const t = this.queue[this.qIndex];
@@ -311,7 +317,24 @@ export default {
             this.totalTime = isNaN(a.duration) ? 0 : (a.duration || 0);
         },
         onEnded() {
+            if (this.playMode === 'one') {
+                // 单曲循环：重播当前这一首
+                this.playQueueIndex();
+                return;
+            }
+            if (this.playMode === 'once') {
+                // 单曲播放：播完就停
+                this.stopPlay();
+                return;
+            }
             this.next();
+        },
+        /* 长按 OK：列表循环 → 单曲循环 → 单曲播放 → 列表循环 */
+        cyclePlayMode() {
+            const i = PLAY_MODES.indexOf(this.playMode);
+            this.playMode = PLAY_MODES[(i + 1) % PLAY_MODES.length];
+            this.toastMsg = '播放模式：' + MODE_NAMES[this.playMode];
+            this.renderHint();
         },
         volumeBy(delta) {
             const a = this.$refs.audio;
@@ -330,6 +353,8 @@ export default {
         },
         /* ---------- 按键（由 App 宿主转发） ---------- */
         handleKey(name) {
+            // 长按 OK：浏览和播放时都能切播放模式
+            if (name === 'LONG_CENTER') { this.cyclePlayMode(); return true; }
             if (this.mode === 'play') {
                 if (name === 'LEFT') { this.prev(); return true; }
                 if (name === 'RIGHT') { this.next(); return true; }

@@ -22,6 +22,7 @@
         </div>
 
         <div class="vhint">{{ hintText }}</div>
+        <toast :msg="toastMsg"></toast>
     </section>
 </template>
 
@@ -36,10 +37,19 @@
  * 浏览时：方向键选择，OK 打开/播放；播放时：左右快退快进、上下调音量、OK 暂停、返回退出播放。
  */
 import ThumbGrid from '../components/ThumbGrid.vue';
+import Toast from '../components/Toast.vue';
+
+/* 播放模式（长按 OK 在这三种之间循环切换），跟音乐 app 一套语义：
+ *   list  列表循环：按目录里的顺序播，播到最后一个回到第一个
+ *   one   单曲循环：一直重播当前这个
+ *   once  单曲播放：当前这个播一遍就停
+ */
+const PLAY_MODES = ['list', 'one', 'once'];
+const MODE_NAMES = { list: '列表循环', one: '单曲循环', once: '单曲播放' };
 
 export default {
     name: 'VideosApp',
-    components: { ThumbGrid },
+    components: { ThumbGrid, Toast },
     data() {
         return {
             path: '',            // 相对源根的路径，'' = 根目录
@@ -48,6 +58,10 @@ export default {
             files: [],
             mode: 'browse',     // browse | play
             current: null,
+            queue: [],          // 正在播的这一份片子（放片那一刻的目录里的视频）
+            qIndex: -1,
+            playMode: 'list',   // list 列表循环 | one 单曲循环 | once 单曲播放
+            toastMsg: '',       // 切模式时的大字提示
             mutedByFallback: false,
             hintText: '方向键选择 · OK 打开 · 返回退出',
             lastIdx: 0,          // 刚才选中的那一项，回到列表时用它恢复光标
@@ -83,9 +97,7 @@ export default {
         const v = this.$refs.video;
         v.addEventListener('timeupdate', this.updateProgress);
         v.addEventListener('loadedmetadata', this.updateProgress);
-        v.addEventListener('ended', () => {
-            this.hintText = '播放完毕 · 返回退出';
-        });
+        v.addEventListener('ended', this.onEnded);
         v.addEventListener('error', () => {
             this.hintText = '这个文件播不了（电视可能不支持这个编码）';
         });
@@ -108,14 +120,15 @@ export default {
         },
         renderHint() {
             if (this.mode === 'play') {
+                const mode = '长按OK 模式:' + MODE_NAMES[this.playMode] + ' · ';
                 if (this.mutedByFallback) {
-                    this.hintText = '静音播放 · OK 打开声音 · 返回退出';
+                    this.hintText = '静音播放 · OK 打开声音 · ' + mode + '返回退出';
                 } else {
-                    this.hintText = '左右快进快退 · 上下音量 · OK 暂停 · 返回退出';
+                    this.hintText = '左右快进快退 · 上下音量 · OK 暂停 · ' + mode + '返回退出';
                 }
                 return;
             }
-            this.hintText = '方向键选择 · OK 打开 · 返回退出';
+            this.hintText = '方向键选择 · OK 打开 · 模式:' + MODE_NAMES[this.playMode] + ' · 返回退出';
         },
         thumbUrl(f) {
             return '/api/vb/thumb?dir=' + encodeURIComponent(this.path) +
@@ -175,17 +188,63 @@ export default {
         },
         /* ---------- 播放 ---------- */
         play(file) {
-            this.current = file;
             this.mode = 'play';
             this.mutedByFallback = false;
+            // 播放列表 = 当前目录里的视频，按目录里的顺序播
+            const idx = this.files.indexOf(file);
+            this.queue = idx >= 0 ? this.files.slice() : [file];
+            this.qIndex = idx >= 0 ? idx : 0;
+            this.current = this.queue[this.qIndex] || file;
+            this.playQueueIndex();
+            this.renderHint();
+        },
+        /* 播队列里的第 qIndex 个 */
+        playQueueIndex() {
+            const f = this.queue[this.qIndex];
+            if (!f) {
+                return;
+            }
+            this.current = f;
             // Chrome 66 的 WebView 有个坑：preload=metadata 时，如果在 metadata 还在下载
             // 中就调 play()，这次加载会被丢掉——元素永远停在 readyState=1，
             // 画面出不来、时间也不走（电视上实测过）。改成 preload=auto 就正常了。
             const v = this.$refs.video;
             v.preload = 'auto';
-            v.src = this.videoUrl(file);
+            v.src = this.videoUrl(f);
             v.load();
             this.startPlay();
+        },
+        /* 下一个：到最后一个就绕回第一个（列表循环） */
+        nextVideo() {
+            if (!this.queue.length) {
+                return;
+            }
+            this.qIndex = (this.qIndex + 1) % this.queue.length;
+            this.playQueueIndex();
+        },
+        /* 播完了：按播放模式决定往下走还是停住 */
+        onEnded() {
+            if (this.playMode === 'one') {
+                // 单曲循环：重播当前这个
+                this.playQueueIndex();
+                return;
+            }
+            if (this.playMode === 'once') {
+                // 单曲播放：播完就停
+                const v = this.$refs.video;
+                if (v) {
+                    v.pause();
+                }
+                this.hintText = '播放完毕 · 返回退出';
+                return;
+            }
+            this.nextVideo();
+        },
+        /* 长按 OK：列表循环 → 单曲循环 → 单曲播放 → 列表循环 */
+        cyclePlayMode() {
+            const i = PLAY_MODES.indexOf(this.playMode);
+            this.playMode = PLAY_MODES[(i + 1) % PLAY_MODES.length];
+            this.toastMsg = '播放模式：' + MODE_NAMES[this.playMode];
             this.renderHint();
         },
         /* 发起播放。失败时只在「缺用户手势」的情况下退回静音重放；
@@ -243,6 +302,10 @@ export default {
                     v.muted = false;
                     this.mutedByFallback = false;
                 }
+                // 播完了又按 OK，从头再放一遍
+                if (v.ended) {
+                    v.currentTime = 0;
+                }
                 this.startPlay();
             } else {
                 v.pause();
@@ -286,6 +349,8 @@ export default {
         },
         /* ---------- 按键（由 App 宿主转发） ---------- */
         handleKey(name) {
+            // 长按 OK：浏览和播放时都能切播放模式
+            if (name === 'LONG_CENTER') { this.cyclePlayMode(); return true; }
             if (this.mode === 'play') {
                 if (name === 'LEFT') { this.seekBy(-10); return true; }
                 if (name === 'RIGHT') { this.seekBy(10); return true; }
