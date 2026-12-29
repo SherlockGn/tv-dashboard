@@ -96,11 +96,11 @@ npm run serve                             # 默认 0.0.0.0:8000
 {
   "port": 8000,
   "birthday_api": "http://127.0.0.1:8080",
-  "smf_base": "http://share-my-file.com:9007",
-  "photo": { "root": "G:/喵喵相册", "label": "喵喵相册" },
-  "video": { "root": "G:/Sing Along", "label": "Sing Along" },
-  "music": { "root": "G:/u/music-udisk", "label": "音乐" },
-  "weather": { "city": "江宁区", "lat": 31.95, "lon": 118.84 },
+  "smf_base": "http://<share-my-file-host>:9007",
+  "photo": { "root": "D:/photos", "label": "照片" },
+  "video": { "root": "D:/videos", "label": "视频" },
+  "music": { "root": "D:/music", "label": "音乐" },
+  "weather": { "city": "北京", "lat": 39.90, "lon": 116.41 },
   "rapfi_dir": "rapfi"
 }
 ```
@@ -117,7 +117,7 @@ npm run serve                             # 默认 0.0.0.0:8000
 npm run build
 ```
 
-浏览器直接开 <http://laptop.local-ip.sh:8000/dash.html> 预览，电视上按【菜单键】重载。
+浏览器直接开 <http://<服务器地址>:8000/dash.html> 预览，电视上按【菜单键】重载。
 （`dist/` 是构建产物、不入库；服务端改过源码后要重新 `npm run build:server` 并重启才生效。）
 
 ## 天气 / 空气质量
@@ -126,25 +126,24 @@ npm run build
 
 ```
 GET /api/weather
-→ {"city":"江宁区","temperature":8.5,"humidity":79,"wind":7.7,
+→ {"city":"北京","temperature":8.5,"humidity":79,"wind":7.7,
    "weather":"阴","aqi":212,"aqiText":"重度污染","aqiLevel":"heavy","pm25":76.6}
 ```
 
 数据源（都不用 key）：
 
-- 位置：固定在 `server/src/weather.rs` 的常量里：江宁区（31.95, 118.84）
+- 位置：exe 旁边 `config.json` 的 `weather`（`city` / `lat` / `lon`）
 - 天气：`api.open-meteo.com/v1/forecast`
 - 空气：`air-quality-api.open-meteo.com/v1/air-quality`
 
-天气缓存 5 分钟，网页每 10 分钟取一次（数据最老 10 分钟）。位置写死在 `server/src/weather.rs`，
-要换地方改那里的城市名和经纬度并重新编译即可。
+天气缓存 5 分钟，网页每 10 分钟取一次（数据最老 10 分钟）。
 
 ## 照片浏览
 
 仪表盘里的「照片」app：把相册按文件夹一层层翻进去看图。
 
 - 数据源在 exe 旁边的 `config.json` 里定（`photo.root`），前端不传 `src`：
-  默认是分享机器上的 `G:/喵喵相册`（本机没挂 G 盘，经 share-my-file 的 HTTP 接口转发）
+  默认是分享机器上的一个目录（经 share-my-file 的 HTTP 接口转发）
 
   换相册改 `photo.root`，改完重启服务端即可，不用重编前端。
   源的名字由 `photo.label` 配，不配就用目录名；由服务端在 `/api/pb/list` 的 `label` 里给。
@@ -155,10 +154,10 @@ GET /api/weather
 后端在 `server/src/media.rs`：
 
 ```
-GET /api/pb/list?dir=百日                      列一层
-   → { "label": "喵喵相册", "dir": "百日", "dirs": [...], "files": [{"name","size"}] }
-GET /api/pb/thumb?dir=百日&file=xxx.jpg         缩略图（长边 320）
-GET /api/pb/full?dir=百日&file=xxx.jpg          大图（原图，不压缩）
+GET /api/pb/list?dir=<子目录>                     列一层
+   → { "label": "<photo.label>", "dir": "<子目录>", "dirs": [...], "files": [{"name","size"}] }
+GET /api/pb/thumb?dir=<子目录>&file=xxx.jpg       缩略图（长边 320）
+GET /api/pb/full?dir=<子目录>&file=xxx.jpg        大图（原图，不压缩）
 ```
 
 - 请求里不带 `src`：用哪个源由服务端 `server/src/media.rs` 决定。
@@ -167,12 +166,12 @@ GET /api/pb/full?dir=百日&file=xxx.jpg          大图（原图，不压缩）
 - **这层是纯转发**：不缓存、不压缩、不往磁盘写——不复制私人照片进仓库，也不起 ffmpeg。
   - 缩略图：转发 `/api/thumb/{路径}?size=320`（缩略图由 share-my-file 自己生成、自己缓存）。
   - 大图：转发 `/api/content/{路径}`（原图，透传 Range）。
-- 想把整个相册的缩略图在 smf 那边先预热一遍：`node tools/mkthumbs.js`（默认 `G:/喵喵相册`，只发 GET，不改任何文件；
+- 想把整个相册的缩略图在 smf 那边先预热一遍：`node tools/mkthumbs.js`（默认照片源根目录，只发 GET，不改任何文件；
   442 张约 3 分钟，预热后单张 ~0.09s，`/api/cache` 会涨三四十 MB）。
 
 ## 生日
 
-生日数据来自 `C:\Users\Neko Gong\Documents\birthday` 那个项目（默认跑在 **8080 端口**），
+生日数据来自 birthday 服务（默认跑在 **8080 端口**），
 TVDash 服务器去它那里取，电视只访问 TVDash 的 8000 端口。
 
 - `GET http://127.0.0.1:8080/api/birthdays` 返回全部生日：
@@ -245,11 +244,11 @@ TVDash 服务器去它那里取，电视只访问 TVDash 的 8000 端口。
 改 `app/src/main/res/values/config.xml`：
 
 ```xml
-<string name="dashboard_url" translatable="false">http://laptop.local-ip.sh:8000/dash.html</string>
+<string name="dashboard_url" translatable="false">http://<服务器地址>:8000/dash.html</string>
 ```
 
 改这个要重新编译 APK。目前用 http + 8000 端口：443 端口被本机的 Steam++ 加速器占着，
-而自签证书电视也不认。域名 `laptop.local-ip.sh` 在局域网 DNS 里解析到本机，电视用同一个
+而自签证书电视也不认。域名在局域网 DNS 里解析到本机，电视用同一个
 路由器就能解析。
 
 ## 连不上服务器
@@ -453,11 +452,11 @@ POST /api/save/<app>       请求体是 JSON 对象，顶层字段合并后写�
 
 ## 视频
 
-视频源默认是分享机器上的 `G:/Sing Along`，经 share-my-file 转发（exe 旁边 `config.json` 的 `video.root` / `video.label` 可改）：
+视频源默认是分享机器上的一个目录，经 share-my-file 转发（exe 旁边 `config.json` 的 `video.root` / `video.label` 可改）：
 
 ```
 GET /api/vb/list?dir=<文件夹>              列一层
-   → { "label": "Sing Along", "dir": "", "dirs": [...], "files": [{"name","size"}] }
+   → { "label": "<video.label>", "dir": "", "dirs": [...], "files": [{"name","size"}] }
 GET /api/vb/thumb?dir=<文件夹>&file=<文件名>  缩略图（share-my-file 的 /api/thumb，长边 320）
 GET /api/vb/full?dir=<文件夹>&file=<文件名>   视频（支持 Range / 206，能拖进度）
 ```
