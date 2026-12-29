@@ -1,5 +1,5 @@
 /**
- * 更新节假日 / 调休数据（仓库根目录 holidays.json）。
+ * 更新节假日 / 调休数据（exe 目录的 holidays.json）。
  *
  *   npm run holidays        或   node --use-system-ca tools/gen-holidays.js
  *
@@ -16,7 +16,7 @@ const zlib = require('zlib');
 const https = require('https');
 
 const ROOT = path.join(__dirname, '..');
-const OUT = path.join(ROOT, 'holidays.json');
+const OUT = path.join(ROOT, 'server', 'target', 'release', 'holidays.json');
 const META_URL = 'https://registry.npmjs.org/chinese-holidays/latest';
 
 /** 下载一个 URL 的全部内容（最多跟 3 次重定向） */
