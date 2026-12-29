@@ -1,8 +1,5 @@
 /**
- * 把 mp4 转成电视能播的 VP9/WebM。
- *
- * 为什么转码：电视的 WebView（Chrome 66）只解得动 VP9/VP8，
- * H.264 一律报 DECODER_ERROR_NOT_SUPPORTED。实测见 README。
+ * 把视频转成 VP9/WebM。
  *
  * 用法：
  *   node tools/transcode.js <源目录> [输出目录]

@@ -450,9 +450,7 @@ GET /api/vb/full?dir=<文件夹>&file=<文件名>   视频（支持 Range / 206�
 ```
 
 - 这层是纯转发：不缓存、不往磁盘写，缩略图由 share-my-file 自己生成。
-- **电视能解的格式只有 VP9/WebM**：电视的 WebView（Chrome 66）虽然对 H.264 的
-  `canPlayType` 报 `probably`，实测解码直接失败
-  （`DECODER_ERROR_NOT_SUPPORTED`）；VP9 1080p 实时无丢帧。
+- **电视能播 H.264（MP4）和 WebM**，其他编码放不了。
 - 转码：`node tools/transcode.js "<源目录>"`，按源文件名的 `[分类]` 前缀分组，
   已转过的会自动跳过。
 
