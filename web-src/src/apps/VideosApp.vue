@@ -7,7 +7,7 @@
 
         <!-- 浏览：一层一个文件夹（网格组件和照片 app 共用） -->
         <div v-if="mode === 'browse'" class="vgridwrap">
-            <thumb-grid ref="grid" :items="items" :cols="6" empty-text="这里没有视频" @open="openItem"></thumb-grid>
+            <thumb-grid ref="grid" :items="items" :cols="6" :empty-text="loading ? '载入中…' : '这里没有视频'" @open="openItem"></thumb-grid>
         </div>
 
         <div class="vplayer">
@@ -56,6 +56,7 @@ export default {
             label: '',           // 源的名字（服务端给的）
             dirs: [],
             files: [],
+            loading: false,
             mode: 'browse',     // browse | play
             current: null,
             queue: [],          // 正在播的这一份片子（放片那一刻的目录里的视频）
@@ -142,6 +143,7 @@ export default {
             if (typeof fetch !== 'function') {
                 return;
             }
+            this.loading = true;
             fetch('/api/vb/list?dir=' + encodeURIComponent(dir))
                 .then((r) => r.json())
                 .then((d) => {
@@ -151,6 +153,7 @@ export default {
                     }
                     this.dirs = (d && d.dirs) || [];
                     this.files = (d && d.files) || [];
+                    this.loading = false;
                     this.renderHint();
                     // 目录换了一层，网格会自己把光标弹回第一个，这里再定回去
                     this.restoreSel(this.pendingSel);
@@ -159,6 +162,7 @@ export default {
                 .catch(() => {
                     this.dirs = [];
                     this.files = [];
+                    this.loading = false;
                     this.hintText = '读不出这个目录';
                 });
         },

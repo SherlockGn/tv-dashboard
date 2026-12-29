@@ -7,7 +7,7 @@
 
         <!-- 浏览：一格一个文件夹/图片（网格组件和视频 app 共用） -->
         <div v-if="mode === 'browse'" class="ph-gridwrap">
-            <thumb-grid ref="grid" :items="items" :cols="6" empty-text="这里没有图片" @open="openItem"></thumb-grid>
+            <thumb-grid ref="grid" :items="items" :cols="6" :empty-text="loading ? '载入中…' : '这里没有图片'" @open="openItem"></thumb-grid>
         </div>
 
         <!-- 大图 -->

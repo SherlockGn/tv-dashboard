@@ -8,7 +8,7 @@
         <!-- 浏览：网格和照片/视频 app 共用（音乐没有封面，文件格子画音符） -->
         <div class="mgridwrap" v-show="mode === 'browse'">
             <thumb-grid ref="grid" :items="items" :cols="6" file-icon="note"
-                empty-text="这里没有音乐" @open="openItem"></thumb-grid>
+                :empty-text="loading ? '载入中…' : '这里没有音乐'" @open="openItem"></thumb-grid>
         </div>
 
         <!-- 正在播放 -->
@@ -98,6 +98,7 @@ export default {
             totalTime: 0,
             dirStack: [],        // 每进一层文件夹就记下它是第几个，退回去时用
             pendingSel: -1,      // 目录加载完要恢复的光标位置
+            loading: false,
             playMode: 'list',       // list 列表循环 | one 单曲循环 | once 单曲播放
             toastMsg: '',          // 切模式时的大字提示
             hintText: '方向键选择 · OK 播放 · 返回退出'
@@ -179,6 +180,7 @@ export default {
         },
         /* ---------- 列表 ---------- */
         loadDir(dir) {
+            this.loading = true;
             fetch('/api/mb/list?dir=' + encodeURIComponent(dir))
                 .then((r) => r.json())
                 .then((d) => {
@@ -188,6 +190,7 @@ export default {
                     }
                     this.dirs = (d && d.dirs) || [];
                     this.tracks = (d && d.files) || [];
+                    this.loading = false;
                     this.renderHint();
                     // 目录换了一层，网格会自己把光标弹回第一个，这里再定回去
                     this.restoreSel(this.pendingSel);
@@ -196,6 +199,7 @@ export default {
                 .catch(() => {
                     this.dirs = [];
                     this.tracks = [];
+                    this.loading = false;
                     this.hintText = '读不出这个目录';
                 });
         },
