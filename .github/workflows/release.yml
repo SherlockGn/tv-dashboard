@@ -53,6 +53,17 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # 先把前端构建出来（输出到仓库根的 dist/），build.rs 会把它打包进 exe
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 构建前端
+        run: |
+          cd web-src
+          npm ci
+          npm run build
+
       - name: 编译服务端
         run: cargo build --release --manifest-path server/Cargo.toml
 

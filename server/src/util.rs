@@ -389,3 +389,13 @@ pub async fn read_file_response(file: &Path, mime: &str, notfound: &str) -> Resp
         Err(_) => text_response(404, notfound),
     }
 }
+
+/// 直接从内存里发一段内容（打包进 exe 的静态网页用）
+pub fn bytes_response(data: &[u8], mime: &str) -> Response {
+    Response::builder()
+        .status(200)
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::CACHE_CONTROL, "no-store, must-revalidate")
+        .body(Body::from(data.to_vec()))
+        .unwrap()
+}

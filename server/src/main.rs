@@ -1,6 +1,7 @@
 //! TV Dashboard server.
 //!
-//! Serves the Vite build output in `dist/` plus all dashboard APIs:
+//! Serves the static web page (baked into the exe at compile time, see
+//! `build.rs`) plus all dashboard APIs:
 //! weather, birthdays/anniversaries, calendar, photos, videos, gomoku AI and
 //! per-app saves. All paths are relative to the repository root (the directory
 //! containing `web-src/`, `dist/`, `photos/`, `saves/`, ...).
@@ -16,6 +17,19 @@
 //!   RAPFI_DIR        Rapfi engine directory (default <repo>/rapfi)
 //!   RAPFI_EXE        explicit Rapfi executable path
 //!   TVDASH_ROOT      repository root (default: auto-detected from exe/cwd)
+//!   TVDASH_DIST      serve the static web page from this directory instead of
+//!                    the copy baked into the exe (development: rebuild the web
+//!                    and it takes effect on the TV without rebuilding the exe)
+
+mod assets {
+    //! The static web page baked into the exe at compile time (see build.rs)
+    include!(concat!(env!("OUT_DIR"), "/assets_gen.rs"));
+
+    /// Look up a file by its path relative to the site root, e.g. "dash.html"
+    pub fn get(path: &str) -> Option<&'static [u8]> {
+        ASSETS.iter().find(|(p, _)| *p == path).map(|(_, d)| *d)
+    }
+}
 
 mod calendar;
 mod gomoku;
@@ -40,12 +54,12 @@ use serde_json::{json, Map, Value};
 
 use util::{
     encode_uri_component, ext_lower, http_get_json, js_number, js_truthy, json_error, json_response,
-    mime_or_octet, num_coerce, parse_query, percent_decode, qget, read_file_response,
-    send_file_range, text_response,
+    bytes_response, mime_or_octet, num_coerce, parse_query, percent_decode, qget,
+    read_file_response, send_file_range, text_response,
 };
 
 pub struct AppState {
-    pub dist: PathBuf,
+    pub dist_override: Option<PathBuf>,
     pub photos: PathBuf,
     pub videos: PathBuf,
     pub saves: PathBuf,
@@ -80,7 +94,10 @@ fn make_state(root: &Path) -> AppState {
         .map(PathBuf::from);
 
     AppState {
-        dist: root.join("dist"),
+        dist_override: std::env::var("TVDASH_DIST")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from),
         photos: root.join("photos"),
         videos: root.join("videos"),
         saves: root.join("saves"),
@@ -494,17 +511,24 @@ async fn handle(State(st): State<Arc<AppState>>, req: Request) -> Response {
         return read_file_response(&file, mime, &format!("404 {name}")).await;
     }
 
-    // static files from dist/
+    // Static web page: the copy baked into the exe, or the directory named by
+    // TVDASH_DIST when it is set (development: rebuild the web and it takes
+    // effect without rebuilding the exe).
     let rel = normalize_static(&url_path);
     if has_root_component(&rel) {
         return text_response(403, "403 forbidden");
     }
-    let file = st.dist.join(&rel);
-    if !file.starts_with(&st.dist) {
-        return text_response(403, "403 forbidden");
+    if let Some(dir) = st.dist_override.as_deref() {
+        let file = dir.join(&rel);
+        if file.starts_with(dir) {
+            let mime = mime_or_octet(&file.to_string_lossy());
+            return read_file_response(&file, mime, &format!("404 {url_path}")).await;
+        }
     }
-    let mime = mime_or_octet(&file.to_string_lossy());
-    read_file_response(&file, mime, &format!("404 {url_path}")).await
+    if let Some(data) = assets::get(&rel) {
+        return bytes_response(data, mime_or_octet(&rel));
+    }
+    text_response(404, &format!("404 {url_path}"))
 }
 
 // ---- main ----------------------------------------------------------------
@@ -541,7 +565,12 @@ async fn main() {
         }
     };
 
-    println!("仪表盘服务器已启动，根目录：{}", root.join("dist").display());
+    println!("仪表盘服务器已启动，根目录：{}", root.display());
+    if let Some(dir) = st.dist_override.as_deref() {
+        println!("  静态网页  用 TVDASH_DIST 指定的目录：{}", dir.display());
+    } else {
+        println!("  静态网页  用打包进 exe 的那份（{} 个文件）", assets::ASSETS.len());
+    }
     println!("  本机     http://127.0.0.1:{port}/dash.html");
     if let Ok(ifaces) = if_addrs::get_if_addrs() {
         for ni in ifaces {
@@ -553,6 +582,7 @@ async fn main() {
         }
     }
     println!("\n改完 web-src/ 里的文件，跑 npm run build 后电视上按【菜单键】重新加载即可生效。");
+    println!("  （开发时也可以设 TVDASH_DIST=<仓库>/dist，让它读磁盘上的那份，不用重编 exe）");
     println!("天气接口：http://<上面的地址>/api/weather");
 
     if let Err(e) = axum::serve(
