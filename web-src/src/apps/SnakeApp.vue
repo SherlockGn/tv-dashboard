@@ -185,7 +185,7 @@ export default {
         /* ---------- 计时 ---------- */
         startTimer() {
             this.stopTimer();
-            const speed = Math.max(110, 220 - this.score * 5);
+            const speed = Math.max(110, 220 - this.score);
             const tick = () => {
                 if (!this.started || this.over || this.paused) {
                     return;
