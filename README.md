@@ -49,6 +49,35 @@
 - 按遥控器任意键会唤醒 10 分钟；10 分钟没按键又还在时间段内，就再次进入
 - 视频播放中不会进入省电模式
 
+## 配置
+
+服务端程序 `tvdash-server.exe` 同目录下放一个 `config.json` 就能改各项设置；没有这个文件就用内置默认值。改完要重启服务端才生效，里面的相对路径都相对 exe 所在目录。
+
+```json
+{
+  "port": 8000,
+  "birthday_api": "http://127.0.0.1:8080",
+  "smf_base": "http://<share-my-file-host>:9007",
+  "photo": { "root": "D:/photos", "label": "照片" },
+  "video": { "root": "D:/videos", "label": "视频" },
+  "music": { "root": "D:/music", "label": "音乐" },
+  "weather": { "city": "北京", "lat": 39.90, "lon": 116.41 },
+  "rapfi_dir": "rapfi"
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `port` | 服务端端口，默认 8000 |
+| `birthday_api` | 生日服务地址，默认 `http://127.0.0.1:8080` |
+| `smf_base` | 文件服务（share-my-file）地址 |
+| `photo.root` / `video.root` / `music.root` | 照片、视频、音乐在文件服务上的根目录 |
+| `photo.label` / `video.label` / `music.label` | 界面上显示的名字；不写或留空就显示根目录的文件夹名 |
+| `weather.city` / `weather.lat` / `weather.lon` | 天气显示的城市名和经纬度 |
+| `rapfi_dir` | 五子棋电脑对手引擎所在目录，默认 `rapfi` |
+
+存档（`saves/`）、纪念日（`anniversaries.json`）、节假日（`holidays.json`）和 `rapfi/` 也都放在 exe 同目录。
+
 ## 连不上服务器
 
 服务器连不上时，电视会显示错误页（上面写着地址和重试提示）。按遥控器【菜单】键会重新连接。
