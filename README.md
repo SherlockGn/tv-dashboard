@@ -3,7 +3,7 @@
 装到智能电视上的仪表盘。**APK 里不含任何仪表盘内容**，只负责显示：
 
 - **APK**（`app/`）：全屏 WebView 壳，去固定地址加载仪表盘
-- **仪表盘**（`web-src/` → `dist/`）：Vue 2.7 + Vite，构建产物由本机 Rust 服务端 `server/` 发出去
+- **仪表盘**（`web-src/` → `dist/`）：Vue 2.7 + Vite，构建产物打包进 Rust 服务端 `server/`（exe）发出去
 - **改内容不用重编 APK**：`npm run build` 后，电视上按【菜单键】重新加载即可
 
 ## 目录
@@ -88,7 +88,7 @@ npm run build:server                      # cargo build --release --manifest-pat
 npm run serve                             # 默认 0.0.0.0:8000
 ```
 
-要用系统证书访问外网（本机装了 MITM 代理）不用额外参数，Rust 端用系统证书库（native-tls）。
+Rust 端用系统证书库（native-tls）。
 没有命令行参数，也不读环境变量。运行时文件全部在 **exe 所在目录**（`saves/`、`anniversaries.json`、`holidays.json`、`rapfi/`），
 配置是 exe 旁边的 `config.json`（没有这个文件就用内置默认值），里面的相对路径也相对 exe 目录：
 
@@ -247,9 +247,7 @@ TVDash 服务器去它那里取，电视只访问 TVDash 的 8000 端口。
 <string name="dashboard_url" translatable="false">http://<服务器地址>:8000/dash.html</string>
 ```
 
-改这个要重新编译 APK。目前用 http + 8000 端口：443 端口被本机的 Steam++ 加速器占着，
-而自签证书电视也不认。域名在局域网 DNS 里解析到本机，电视用同一个
-路由器就能解析。
+改这个要重新编译 APK。
 
 ## 连不上服务器
 
@@ -258,7 +256,7 @@ APK 里没有仪表盘内容可退回，所以服务器不通时会显示一个�
 
 ## 编译与发布
 
-本机没有 JDK/Android SDK，编译走 GitHub Actions：
+编译走 GitHub Actions：
 - **CI**（`ci.yml`）：每次 push 跑，artifact 里有 APK 和 Windows 服务端 `tvdash-server.exe`
 - **Release**（`release.yml`）：每次 push 到 `main` 自动发布，不用推 tag。**短 commit id 作 tag 和版本号**
   （`TV Dashboard <短sha>`），附件是 `app-release.apk`、`app-debug.apk` 和 `tvdash-server.exe`；
@@ -529,8 +527,7 @@ node tools/tvscreen.js shot.png             # 指定输出文件
 node tools/tvscreen.js shot.png 192.168.1.5:5555   # 指定设备
 ```
 
-设备不在线会提示先 `adb connect`。这台机器上的 adb 调用会经过一层 wrapper，
-stdout 里会多出一行提示文字，脚本按 PNG 魔数自动剥掉，保证拿到的是能直接看的图。
+设备不在线会提示先 `adb connect`。
 
 ## 省电模式
 
