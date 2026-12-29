@@ -58,7 +58,6 @@ server/                  ← Rust 服务端（axum）：静态页面 + 天气/�
     ├── saves.rs         通用存档 /api/save/<app>
     └── util.rs          响应、编码、Range 等公共工具
 rapfi/                   ← 五子棋引擎 Rapfi 二进制 + 权重（GPL-3.0，不入库，见下文）
-holidays.json            ← 法定节假日 + 调休上班日（2016-2027，入库）
 tools/
 ├── calendar-verify.mjs 校验日历拼图：2604 个日期组合是否都有解
 ├── gen-holidays.js    更新 holidays.json：从 npm 拉最新 chinese-holidays 重新生成
@@ -184,7 +183,7 @@ TVDash 服务器去它那里取，电视只访问 TVDash 的 8000 端口。
   （纪念日是 `{ "name": "纪念日名称", "kind": "anniversary" }`，显示时不带「的生日」）
 - 当天没人过生日（或 8080 连不上）就返回 `[]`，网页上整个胶囊隐藏
 
-本地纪念日存在仓库根目录的 `anniversaries.json`（每次请求现读，改完不用重启）。
+本地纪念日存在 exe 目录的 `anniversaries.json`（每次请求现读，改完不用重启）。
 **这个文件被 `.gitignore` 忽略，不会入库**，把自己的纪念日写在这里就行：
 
 ```json
@@ -221,8 +220,8 @@ TVDash 服务器去它那里取，电视只访问 TVDash 的 8000 端口。
 - **生日**：来自 birthday 服务（8080）的 `/api/birthdays`（和仪表盘上那个生日胶囊同一份数据）。
   `pref` 是「solar / lunar / both」——按农历过的生日用 `server/src/lunar.rs` 换算成公历日期再标上，
   农历年 Y-1 / Y / Y+1 三年都算（年末年初会跨年），闰月生日只在当年真有那个闰月时才标。
-- **纪念日**：仓库根目录 `anniversaries.json`（公历，每次请求现读）。
-- **节假日和调休**：仓库根目录 `holidays.json`，来自 npm 包 `chinese-holidays`（MIT），
+- **纪念日**：exe 目录 `anniversaries.json`（公历，每次请求现读）。
+- **节假日和调休**：exe 目录 `holidays.json`，来自 npm 包 `chinese-holidays`（MIT），
   覆盖 2016-2027：`type: "holiday"` 是放假，`type: "workingday"` 是调休上班日。
   更新数据：`npm run holidays`（从 npm registry 拉最新的 chinese-holidays 重新生成 `holidays.json`；改完要到服务器进程重启后才生效）。
 - **农历**：`server/src/lunar.rs`。
@@ -363,7 +362,7 @@ app 列表每行最多 5 个（每个 10.4vw），整块居中、行内靠左；
 ## 五子棋 AI（Rapfi）
 
 五子棋的电脑走开源引擎 [Rapfi](https://github.com/dotb1ue/rapfi)（GPL-3.0），用 Gomocup / Piskvork 文本协议驱动。
-引擎二进制和权重**不入库**，放在仓库根目录 `rapfi/`（已 gitignore）：
+引擎二进制和权重**不入库**，放在 exe 目录的 `rapfi/`（已 gitignore）：
 
 ```
 rapfi/
@@ -450,7 +449,7 @@ GET  /api/save/<app>       取整个对象，没有就返回 {}
 POST /api/save/<app>       请求体是 JSON 对象，顶层字段合并后写回，返回合并后的对象
 ```
 
-`<app>` 只允许字母数字下划线横线；数据落在仓库根目录 `saves/<app>.json`（已 gitignore）。
+`<app>` 只允许字母数字下划线横线；数据落在 exe 目录的 `saves/<app>.json`（已 gitignore）。
 
 ## 视频
 
