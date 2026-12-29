@@ -34,7 +34,7 @@
  *   列表    GET /api/vb/list?dir=
  *   缩略图  GET /api/vb/thumb?dir=&file=
  *   播放    GET /api/vb/full?dir=&file=（支持 Range，能拖进度）
- * 浏览时：方向键选择，OK 打开/播放；播放时：左右快退快进、上下调音量、OK 暂停、返回退出播放。
+ * 浏览时：方向键选择，OK 打开/播放；播放时：左右上一集/下一集、OK 暂停、长按 OK 换播放模式、返回退出播放。
  */
 import ThumbGrid from '../components/ThumbGrid.vue';
 import Toast from '../components/Toast.vue';
@@ -124,7 +124,7 @@ export default {
                 if (this.mutedByFallback) {
                     this.hintText = '静音播放 · OK 打开声音 · ' + mode + '返回退出';
                 } else {
-                    this.hintText = '左右快进快退 · 上下音量 · OK 暂停 · ' + mode + '返回退出';
+                    this.hintText = '左右上一集下一集 · OK 暂停 · ' + mode + '返回退出';
                 }
                 return;
             }
@@ -209,6 +209,9 @@ export default {
             // 中就调 play()，这次加载会被丢掉——元素永远停在 readyState=1，
             // 画面出不来、时间也不走（电视上实测过）。改成 preload=auto 就正常了。
             const v = this.$refs.video;
+            // 每次起播都恢复默认音量、不静音（音量交给电视的系统音量）
+            v.volume = 1;
+            v.muted = false;
             v.preload = 'auto';
             v.src = this.videoUrl(f);
             v.load();
@@ -220,6 +223,14 @@ export default {
                 return;
             }
             this.qIndex = (this.qIndex + 1) % this.queue.length;
+            this.playQueueIndex();
+        },
+        /* 上一个：到第一个就绕回最后一个 */
+        prevVideo() {
+            if (!this.queue.length) {
+                return;
+            }
+            this.qIndex = this.qIndex > 0 ? this.qIndex - 1 : this.queue.length - 1;
             this.playQueueIndex();
         },
         /* 播完了：按播放模式决定往下走还是停住 */
@@ -269,6 +280,7 @@ export default {
                 // 浏览器不让有声自动播放时先静音放，之后用户按 OK 再开声音
                 v.muted = true;
                 this.mutedByFallback = true;
+                this.toastMsg = '已静音播放 · 按 OK 开声';
                 this.renderHint();
                 this.startPlay();
             });
@@ -311,34 +323,6 @@ export default {
                 v.pause();
             }
         },
-        seekBy(delta) {
-            const v = this.$refs.video;
-            if (!v || !v.duration) {
-                return;
-            }
-            let t = v.currentTime + delta;
-            if (t < 0) {
-                t = 0;
-            }
-            if (t > v.duration) {
-                t = v.duration;
-            }
-            v.currentTime = t;
-        },
-        volumeBy(delta) {
-            const v = this.$refs.video;
-            if (!v) {
-                return;
-            }
-            let vol = v.volume + delta;
-            if (vol < 0) {
-                vol = 0;
-            }
-            if (vol > 1) {
-                vol = 1;
-            }
-            v.volume = vol;
-        },
         updateProgress() {
             const v = this.$refs.video;
             if (!v || !v.duration) {
@@ -352,10 +336,8 @@ export default {
             // 长按 OK：浏览和播放时都能切播放模式
             if (name === 'LONG_CENTER') { this.cyclePlayMode(); return true; }
             if (this.mode === 'play') {
-                if (name === 'LEFT') { this.seekBy(-10); return true; }
-                if (name === 'RIGHT') { this.seekBy(10); return true; }
-                if (name === 'UP') { this.volumeBy(0.1); return true; }
-                if (name === 'DOWN') { this.volumeBy(-0.1); return true; }
+                if (name === 'LEFT') { this.prevVideo(); return true; }
+                if (name === 'RIGHT') { this.nextVideo(); return true; }
                 if (name === 'CENTER' || name === 'PLAY_PAUSE') { this.togglePlay(); return true; }
                 return true;
             }

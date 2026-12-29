@@ -30,11 +30,6 @@
                 <span>{{ fmtTime(curTime) }}</span>
                 <span>{{ fmtTime(totalTime) }}</span>
             </div>
-            <div class="mnow-vol">
-                <span class="mnow-vol-label">音量</span>
-                <span class="mnow-vol-track"><span class="mnow-vol-fill"
-                    :style="{ width: Math.round(volume * 100) + '%' }"></span></span>
-            </div>
         </div>
 
         <!-- 回到列表后，底下留一条正在播放的横条 -->
@@ -62,7 +57,7 @@
  *
  * 遥控器：
  *   浏览：方向键选择，OK 进文件夹 / 放歌
- *   播放：左右上一首/下一首，上下音量，OK 暂停/继续，长按 OK 换播放模式，返回回列表
+ *   播放：左右上一首/下一首，OK 暂停/继续，长按 OK 换播放模式，返回回列表
  */
 import ThumbGrid from '../components/ThumbGrid.vue';
 import Toast from '../components/Toast.vue';
@@ -80,6 +75,10 @@ function baseName(name) {
  */
 const PLAY_MODES = ['list', 'one', 'once'];
 const MODE_NAMES = { list: '列表循环', one: '单曲循环', once: '单曲播放' };
+
+/* 播放音量：不再用上下键调，音量交给电视的系统音量。
+ * 每次起播都恢复到这个默认值（音乐母带比视频响 12 dB，按视频的听感对齐）。 */
+const DEFAULT_VOLUME = 0.25;
 
 export default {
     name: 'MusicApp',
@@ -99,8 +98,6 @@ export default {
             totalTime: 0,
             dirStack: [],        // 每进一层文件夹就记下它是第几个，退回去时用
             pendingSel: -1,      // 目录加载完要恢复的光标位置
-            // 音乐母带比视频响 12 dB（实测 -8 LUFS vs -20 LUFS），按视频的听感对齐
-            volume: 0.25,
             playMode: 'list',       // list 列表循环 | one 单曲循环 | once 单曲播放
             toastMsg: '',          // 切模式时的大字提示
             hintText: '方向键选择 · OK 播放 · 返回退出'
@@ -138,7 +135,7 @@ export default {
     },
     mounted() {
         const a = this.$refs.audio;
-        a.volume = this.volume;
+        a.volume = DEFAULT_VOLUME;
         a.addEventListener('timeupdate', this.onTime);
         a.addEventListener('loadedmetadata', this.onTime);
         a.addEventListener('ended', this.onEnded);
@@ -174,7 +171,7 @@ export default {
         },
         renderHint() {
             if (this.mode === 'play') {
-                this.hintText = '左右上一首下一首 · 上下音量 · OK 暂停 · 长按OK 模式:' +
+                this.hintText = '左右上一首下一首 · OK 暂停 · 长按OK 模式:' +
                     MODE_NAMES[this.playMode] + ' · 返回回列表';
                 return;
             }
@@ -238,6 +235,9 @@ export default {
             this.mode = 'play';
             this.curTime = 0;
             this.totalTime = 0;
+            // 每次起播都恢复默认音量、不静音
+            a.volume = DEFAULT_VOLUME;
+            a.muted = false;
             a.src = this.audioUrl(this.queueDir, track.name);
             a.load();
             this.startPlay();
@@ -254,8 +254,15 @@ export default {
             if (!p || !p.then) {
                 return;
             }
-            p.catch(() => {
+            p.catch((err) => {
+                // AbortError：切歌时上一段被打断，不是出错，不管
+                const name = err && err.name ? err.name : '';
+                if (name !== 'NotAllowedError') {
+                    return;
+                }
+                // 让不出声：先静音放，再提示用户开声
                 a.muted = true;
+                this.toastMsg = '已静音播放 · 按 OK 开声';
                 a.play().catch(() => { /* 实在放不了就算了 */ });
             });
         },
@@ -301,6 +308,9 @@ export default {
             const a = this.$refs.audio;
             this.curTime = 0;
             this.totalTime = 0;
+            // 每次起播都恢复默认音量、不静音
+            a.volume = DEFAULT_VOLUME;
+            a.muted = false;
             a.src = this.audioUrl(this.queueDir, t.name);
             a.load();
             this.startPlay();
@@ -336,21 +346,6 @@ export default {
             this.toastMsg = '播放模式：' + MODE_NAMES[this.playMode];
             this.renderHint();
         },
-        volumeBy(delta) {
-            const a = this.$refs.audio;
-            let v = this.volume + delta;
-            if (v < 0) {
-                v = 0;
-            }
-            if (v > 1) {
-                v = 1;
-            }
-            this.volume = v;
-            a.volume = v;
-            if (v > 0 && a.muted) {
-                a.muted = false;
-            }
-        },
         /* ---------- 按键（由 App 宿主转发） ---------- */
         handleKey(name) {
             // 长按 OK：浏览和播放时都能切播放模式
@@ -358,8 +353,6 @@ export default {
             if (this.mode === 'play') {
                 if (name === 'LEFT') { this.prev(); return true; }
                 if (name === 'RIGHT') { this.next(); return true; }
-                if (name === 'UP') { this.volumeBy(0.1); return true; }
-                if (name === 'DOWN') { this.volumeBy(-0.1); return true; }
                 if (name === 'CENTER' || name === 'PLAY_PAUSE') { this.togglePlay(); return true; }
                 return true;
             }
@@ -527,35 +520,6 @@ export default {
     font-size: 1.05vw;
     color: var(--ink-3);
     font-family: var(--font-num);
-}
-
-.mnow-vol {
-    margin-top: 2.4vw;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.mnow-vol-label {
-    font-size: 11px;
-    font-size: 1.05vw;
-    color: var(--ink-3);
-    margin-right: 0.6vw;
-}
-
-.mnow-vol-track {
-    display: block;
-    width: 14vw;
-    height: 0.5vw;
-    background: rgba(255, 255, 255, 0.12);
-    border-radius: 0.25vw;
-    overflow: hidden;
-}
-
-.mnow-vol-fill {
-    display: block;
-    height: 100%;
-    background: var(--ink-3);
 }
 
 /* ---------- 列表底下那条正在播放 ---------- */
