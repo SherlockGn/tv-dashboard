@@ -41,7 +41,7 @@ export default {
     position: absolute;
     left: 0;
     right: 0;
-    top: 32%;
+    top: 70%;
     text-align: center;
     pointer-events: none;
     z-index: 40;
@@ -49,10 +49,11 @@ export default {
 
 .toast span {
     display: inline-block;
-    padding: 0.9vw 2.4vw;
-    border-radius: 1.4vw;
+    padding: 0.5vw 1.5vw;
+    border-radius: 0.9vw;
+    border: 0.15vw solid var(--accent);
     background: rgba(8, 10, 18, 0.72);
-    font-size: 4.4vw;
+    font-size: 2.2vw;
     line-height: 1.25;
     color: #fff;
     text-shadow: 0 0.2vw 0.8vw rgba(0, 0, 0, 0.8);
