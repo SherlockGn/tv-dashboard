@@ -183,17 +183,24 @@ export default {
             this.draw();
         },
         /* ---------- 计时 ---------- */
+        /* 每次 tick 现算速度：分数涨了就跟着变慢一点，但不能在 step() 里重建
+           定时链，否则会多出一条链同时跑，吃一个果子速度就翻倍。 */
+        speed() {
+            return Math.max(110, 220 - this.score);
+        },
         startTimer() {
             this.stopTimer();
-            const speed = Math.max(110, 220 - this.score);
             const tick = () => {
                 if (!this.started || this.over || this.paused) {
                     return;
                 }
                 this.step();
-                this._timer = setTimeout(tick, speed);
+                if (this.over || this.paused) {
+                    return;
+                }
+                this._timer = setTimeout(tick, this.speed());
             };
-            this._timer = setTimeout(tick, speed);
+            this._timer = setTimeout(tick, this.speed());
         },
         stopTimer() {
             if (this._timer) {
@@ -226,7 +233,6 @@ export default {
             if (eating) {
                 this.score += 1;
                 this.placeFood();
-                this.startTimer();
             } else {
                 this.snake.pop();
             }
