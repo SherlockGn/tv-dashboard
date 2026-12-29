@@ -38,23 +38,15 @@ struct Proc {
 
 pub struct Engine {
     dir: PathBuf,
-    exe_override: Option<PathBuf>,
     proc: Option<Proc>,
 }
 
 impl Engine {
-    pub fn new(dir: PathBuf, exe_override: Option<PathBuf>) -> Self {
-        Engine {
-            dir,
-            exe_override,
-            proc: None,
-        }
+    pub fn new(dir: PathBuf) -> Self {
+        Engine { dir, proc: None }
     }
 
     fn find_exe(&self) -> Option<PathBuf> {
-        if let Some(e) = &self.exe_override {
-            return Some(e.clone());
-        }
         for name in EXES {
             let p = self.dir.join(name);
             if p.exists() {

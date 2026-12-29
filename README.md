@@ -87,12 +87,26 @@ tools/
 ```bash
 npm run build:server                      # cargo build --release --manifest-path server/Cargo.toml
 npm run serve                             # 默认 0.0.0.0:8000
-server/target/release/tvdash-server.exe 9000   # 换端口
 ```
 
 要用系统证书访问外网（本机装了 MITM 代理）不用额外参数，Rust 端用系统证书库（native-tls）。
-服务端按仓库根目录找 `saves/`、`rapfi/` 等目录（也可以用环境变量
-`TVDASH_ROOT` 指定仓库根目录）。
+没有命令行参数，也不读环境变量。运行时文件全部在 **exe 所在目录**（`saves/`、`anniversaries.json`、`holidays.json`、`rapfi/`），
+配置是 exe 旁边的 `config.json`（没有这个文件就用内置默认值），里面的相对路径也相对 exe 目录：
+
+```json
+{
+  "port": 8000,
+  "birthday_api": "http://127.0.0.1:8080",
+  "smf_base": "http://share-my-file.com:9007",
+  "photo": { "root": "G:/喵喵相册", "label": "喵喵相册" },
+  "video": { "root": "G:/Sing Along", "label": "Sing Along" },
+  "music": { "root": "G:/u/music-udisk", "label": "音乐" },
+  "weather": { "city": "江宁区", "lat": 31.95, "lon": 118.84 },
+  "rapfi_dir": "rapfi"
+}
+```
+
+`label` 省略或留空就显示 `root` 的文件夹名。
 
 输出里的局域网地址就是电视要访问的地址。
 
@@ -130,11 +144,11 @@ GET /api/weather
 
 仪表盘里的「照片」app：把相册按文件夹一层层翻进去看图。
 
-- 数据源在**服务端**定（`server/src/media.rs` 顶部），前端不传 `src`：
-  固定走 `smf` = 分享机器上的 `G:/喵喵相册`（本机没挂 G 盘，经 share-my-file 的 HTTP 接口转发）
+- 数据源在 exe 旁边的 `config.json` 里定（`photo.root`），前端不传 `src`：
+  默认是分享机器上的 `G:/喵喵相册`（本机没挂 G 盘，经 share-my-file 的 HTTP 接口转发）
 
-  换相册改 `PHOTO_ROOT`，**改完重新编译服务端即可，不用重编前端**。
-  源的名字（`喵喵相册`）也由服务端在 `/api/pb/list` 的 `label` 里给。
+  换相册改 `photo.root`，改完重启服务端即可，不用重编前端。
+  源的名字由 `photo.label` 配，不配就用目录名；由服务端在 `/api/pb/list` 的 `label` 里给。
 - **一层一层**：只列当前目录下的子文件夹和图片，不递归汇总；OK 进文件夹，返回退一层。
 - 只认图片后缀 jpg/jpeg/png/webp/gif/bmp，视频和 `.lnk` 一律忽略。
 - 缩略图按需加载（只给看得见的格子挂图）；OK 打开大图，左右翻页。
@@ -181,7 +195,7 @@ TVDash 服务器去它那里取，电视只访问 TVDash 的 8000 端口。
 
 预览某一天：`dash.html?mock=2026-01-01`（配合 `?mock=` 参数，日期和生日/纪念日胶囊都会按那天算）。
 
-8080 地址可以用环境变量覆盖：`BIRTHDAY_API=http://127.0.0.1:8080 server/target/release/tvdash-server.exe`。
+8080 地址在 exe 旁边 `config.json` 的 `birthday_api` 里改。
 
 ## 日历
 
@@ -360,7 +374,7 @@ rapfi/
 ```
 
 来自 Rapfi release `250615` 的 `Rapfi-engine.7z`，只需要这几个文件（约 12MB）。
-目录可用环境变量 `RAPFI_DIR` / `RAPFI_EXE` 改。没装引擎时其它功能不受影响，只有五子棋接口报错。
+目录在 exe 旁边 `config.json` 的 `rapfi_dir` 里改（相对 exe 目录）。没装引擎时其它功能不受影响，只有五子棋接口报错。
 
 接口是**无状态**的（服务器不记棋局），在 `server/src/gomoku.rs`：
 
@@ -440,7 +454,7 @@ POST /api/save/<app>       请求体是 JSON 对象，顶层字段合并后写�
 
 ## 视频
 
-视频源在分享机器上的 `G:/Sing Along`，经 share-my-file 转发（`SMF_VIDEO_ROOT` 可改）：
+视频源默认是分享机器上的 `G:/Sing Along`，经 share-my-file 转发（exe 旁边 `config.json` 的 `video.root` / `video.label` 可改）：
 
 ```
 GET /api/vb/list?dir=<文件夹>              列一层

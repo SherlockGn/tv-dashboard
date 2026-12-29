@@ -1,7 +1,6 @@
 //! Shared HTTP helpers: responses, percent-encoding, query strings, MIME types,
 //! JS-like number/truthiness coercion.
 
-use std::path::Path;
 use std::time::Duration;
 
 use axum::body::Body;
@@ -275,19 +274,6 @@ pub async fn http_get_json(
         }
     })?;
     serde_json::from_str(&text).map_err(|_| format!("返回的不是 JSON：{url}"))
-}
-
-/// Read a whole file into memory and send it (404 with custom text on error).
-pub async fn read_file_response(file: &Path, mime: &str, notfound: &str) -> Response {
-    match tokio::fs::read(file).await {
-        Ok(data) => Response::builder()
-            .status(200)
-            .header(header::CONTENT_TYPE, mime)
-            .header(header::CACHE_CONTROL, "no-store, must-revalidate")
-            .body(Body::from(data))
-            .unwrap(),
-        Err(_) => text_response(404, notfound),
-    }
 }
 
 /// 直接从内存里发一段内容（打包进 exe 的静态网页用）

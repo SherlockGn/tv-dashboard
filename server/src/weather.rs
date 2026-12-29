@@ -10,9 +10,11 @@ use crate::util::http_get_json;
 const WEATHER_URL: &str = "https://api.open-meteo.com/v1/forecast";
 const AIR_URL: &str = "https://air-quality-api.open-meteo.com/v1/air-quality";
 const TTL: Duration = Duration::from_secs(5 * 60);
-const CITY: &str = "江宁区";
-const LAT: &str = "31.95";
-const LON: &str = "118.84";
+pub struct WeatherConfig {
+    pub city: String,
+    pub lat: String,
+    pub lon: String,
+}
 const UA: &str = "tv-dashboard/1.0";
 
 pub struct WeatherCache(pub Mutex<Option<(Instant, Value)>>);
@@ -81,8 +83,8 @@ fn aqi_info(aqi: Option<&Value>) -> (&'static str, &'static str) {
     }
 }
 
-pub async fn fetch_weather(client: &reqwest::Client) -> Result<Value, String> {
-    let q = format!("latitude={LAT}&longitude={LON}&timezone=auto");
+pub async fn fetch_weather(client: &reqwest::Client, cfg: &WeatherConfig) -> Result<Value, String> {
+    let q = format!("latitude={}&longitude={}&timezone=auto", cfg.lat, cfg.lon);
     let w_url = format!(
         "{WEATHER_URL}?{q}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&forecast_days=1"
     );
@@ -119,7 +121,7 @@ pub async fn fetch_weather(client: &reqwest::Client) -> Result<Value, String> {
     let code = cur.get("weather_code");
 
     let mut m = Map::new();
-    m.insert("city".into(), json!(CITY));
+    m.insert("city".into(), json!(cfg.city));
     if let Some(v) = cur.get("temperature_2m") {
         m.insert("temperature".into(), v.clone());
     }
@@ -147,7 +149,7 @@ pub async fn fetch_weather(client: &reqwest::Client) -> Result<Value, String> {
     Ok(Value::Object(m))
 }
 
-pub async fn get_weather(client: &reqwest::Client, cache: &WeatherCache) -> Result<Value, String> {
+pub async fn get_weather(client: &reqwest::Client, cache: &WeatherCache, cfg: &WeatherConfig) -> Result<Value, String> {
     {
         let guard = cache.0.lock().unwrap();
         if let Some((at, data)) = &*guard {
@@ -156,7 +158,7 @@ pub async fn get_weather(client: &reqwest::Client, cache: &WeatherCache) -> Resu
             }
         }
     }
-    let data = fetch_weather(client).await?;
+    let data = fetch_weather(client, cfg).await?;
     *cache.0.lock().unwrap() = Some((Instant::now(), data.clone()));
     Ok(data)
 }

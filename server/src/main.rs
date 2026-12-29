@@ -6,20 +6,10 @@
 //! through share-my-file), gomoku AI and per-app saves. All paths are relative
 //! to the repository root (the directory containing `web-src/`, `saves/`, ...).
 //!
-//!   tvdash-server          listen on 0.0.0.0:8000
-//!   tvdash-server 9000     listen on another port
-//!
-//! Environment:
-//!   BIRTHDAY_API     birthday service base URL (default http://127.0.0.1:8080)
-//!   SMF_BASE         share-my-file base URL (default http://share-my-file.com:9007)
-//!   SMF_VIDEO_ROOT   video root on SMF (default G:/Sing Along)
-//!   SMF_MUSIC_ROOT   music root on SMF (default G:/u/music-udisk)
-//!   RAPFI_DIR        Rapfi engine directory (default <repo>/rapfi)
-//!   RAPFI_EXE        explicit Rapfi executable path
-//!   TVDASH_ROOT      repository root (default: auto-detected from exe/cwd)
-//!   TVDASH_DIST      serve the static web page from this directory instead of
-//!                    the copy baked into the exe (development: rebuild the web
-//!                    and it takes effect on the TV without rebuilding the exe)
+//! All runtime files live next to the exe (saves/, anniversaries.json,
+//! holidays.json, rapfi/). Configuration lives in `config.json` there too:
+//!   port, birthday_api, smf_base, photo/video/music { root, label },
+//!   weather { city, lat, lon }, rapfi_dir
 
 mod assets {
     //! The static web page baked into the exe at compile time (see build.rs)
@@ -53,80 +43,132 @@ use serde_json::{json, Map, Value};
 
 use util::{
     bytes_response, http_get_json, js_number, js_truthy, json_error, json_response, mime_or_octet,
-    num_coerce, parse_query, percent_decode, qget, read_file_response, text_response,
+    num_coerce, parse_query, percent_decode, qget, text_response,
 };
 
 pub struct AppState {
-    pub dist_override: Option<PathBuf>,
     pub saves: PathBuf,
     pub anniversaries_file: PathBuf,
     pub holidays_file: PathBuf,
     pub birthday_api: String,
     pub smf_base: String,
+    pub smf_photo_root: String,
     pub smf_video_root: String,
     pub smf_music_root: String,
+    pub photo_label: String,
+    pub video_label: String,
+    pub music_label: String,
+    pub weather: weather::WeatherConfig,
     pub http: reqwest::Client,
     pub weather_cache: weather::WeatherCache,
     pub cal_cache: calendar::CalendarCache,
     pub gomoku: Arc<tokio::sync::Mutex<gomoku::Engine>>,
 }
 
+/// Directory the exe lives in: every relative runtime path hangs off this.
+fn exe_dir() -> PathBuf {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            return dir.to_path_buf();
+        }
+    }
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+}
+
+/// Read `<exe dir>/config.json`. Missing file or bad JSON -> `{}`.
+fn load_config() -> Value {
+    let path = exe_dir().join("config.json");
+    match std::fs::read_to_string(&path) {
+        Ok(text) => match serde_json::from_str::<Value>(&text) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("config.json 解析失败（{}）：{e}", path.display());
+                json!({})
+            }
+        },
+        Err(_) => json!({}),
+    }
+}
+
+fn cfg_str(cfg: &Value, key: &str, default: &str) -> String {
+    cfg.get(key)
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| default.to_string())
+}
+
+fn cfg_scalar(cfg: &Value, key: &str) -> Option<String> {
+    match cfg.get(key)? {
+        Value::Number(n) => Some(n.to_string()),
+        Value::String(s) if !s.is_empty() => Some(s.clone()),
+        _ => None,
+    }
+}
+
+/// Display name for a media source: the configured label, or the root folder's name.
+fn label_or_folder(cfg: &Value, key: &str, root: &str) -> String {
+    let label = cfg_str(cfg, key, "");
+    if !label.is_empty() {
+        return label;
+    }
+    root.trim_end_matches(['/', '\\'])
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(root)
+        .to_string()
+}
+
 fn make_state(root: &Path) -> AppState {
-    let env_or = |key: &str, default: &str| {
-        std::env::var(key)
-            .ok()
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| default.to_string())
-    };
+    let cfg = load_config();
     let http = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .build()
         .expect("build http client");
 
-    let rapfi_dir = PathBuf::from(env_or("RAPFI_DIR", &root.join("rapfi").to_string_lossy()));
-    let rapfi_exe = std::env::var("RAPFI_EXE")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from);
+    let photo = cfg.get("photo").cloned().unwrap_or_else(|| json!({}));
+    let video = cfg.get("video").cloned().unwrap_or_else(|| json!({}));
+    let music = cfg.get("music").cloned().unwrap_or_else(|| json!({}));
+    let smf_photo_root = cfg_str(&photo, "root", "G:/喵喵相册");
+    let smf_video_root = cfg_str(&video, "root", "G:/Sing Along");
+    let smf_music_root = cfg_str(&music, "root", "G:/u/music-udisk");
+
+    let rapfi_dir = {
+        let dir = cfg_str(&cfg, "rapfi_dir", "");
+        if dir.is_empty() {
+            root.join("rapfi")
+        } else {
+            root.join(dir)
+        }
+    };
+
+    let wcfg = cfg.get("weather").cloned().unwrap_or_else(|| json!({}));
+    let weather = weather::WeatherConfig {
+        city: cfg_str(&wcfg, "city", "江宁区"),
+        lat: cfg_scalar(&wcfg, "lat").unwrap_or_else(|| "31.95".to_string()),
+        lon: cfg_scalar(&wcfg, "lon").unwrap_or_else(|| "118.84".to_string()),
+    };
 
     AppState {
-        dist_override: std::env::var("TVDASH_DIST")
-            .ok()
-            .filter(|s| !s.is_empty())
-            .map(PathBuf::from),
         saves: root.join("saves"),
         anniversaries_file: root.join("anniversaries.json"),
         holidays_file: root.join("holidays.json"),
-        birthday_api: env_or("BIRTHDAY_API", "http://127.0.0.1:8080"),
-        smf_base: env_or("SMF_BASE", "http://share-my-file.com:9007"),
-        smf_video_root: env_or("SMF_VIDEO_ROOT", "G:/Sing Along"),
-        smf_music_root: env_or("SMF_MUSIC_ROOT", "G:/u/music-udisk"),
+        birthday_api: cfg_str(&cfg, "birthday_api", "http://127.0.0.1:8080"),
+        smf_base: cfg_str(&cfg, "smf_base", "http://share-my-file.com:9007"),
+        photo_label: label_or_folder(&photo, "label", &smf_photo_root),
+        video_label: label_or_folder(&video, "label", &smf_video_root),
+        music_label: label_or_folder(&music, "label", &smf_music_root),
+        smf_photo_root,
+        smf_video_root,
+        smf_music_root,
+        weather,
         http,
         weather_cache: weather::WeatherCache::new(),
         cal_cache: calendar::CalendarCache::new(),
-        gomoku: Arc::new(tokio::sync::Mutex::new(gomoku::Engine::new(
-            rapfi_dir, rapfi_exe,
-        ))),
+        gomoku: Arc::new(tokio::sync::Mutex::new(gomoku::Engine::new(rapfi_dir))),
     }
 }
 
-fn find_root() -> PathBuf {
-    if let Ok(r) = std::env::var("TVDASH_ROOT") {
-        if !r.is_empty() {
-            return PathBuf::from(r);
-        }
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        let mut cur: Option<&Path> = exe.parent();
-        while let Some(dir) = cur {
-            if dir.join("web-src").is_dir() || dir.join("package.json").is_file() && dir.join("app").is_dir() {
-                return dir.to_path_buf();
-            }
-            cur = dir.parent();
-        }
-    }
-    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
-}
 
 // ---- birthdays / anniversaries -------------------------------------------
 
@@ -277,7 +319,7 @@ async fn handle(State(st): State<Arc<AppState>>, req: Request) -> Response {
 
     // weather / air quality (fetched + cached server side)
     if url_path == "/api/weather" {
-        return match weather::get_weather(&st.http, &st.weather_cache).await {
+        return match weather::get_weather(&st.http, &st.weather_cache, &st.weather).await {
             Ok(data) => json_response(200, &data),
             Err(e) => {
                 eprintln!("天气数据获取失败：{e}");
@@ -343,19 +385,10 @@ async fn handle(State(st): State<Arc<AppState>>, req: Request) -> Response {
         return json_response(200, &Value::Array(data));
     }
 
-    // Static web page: the copy baked into the exe, or the directory named by
-    // TVDASH_DIST when it is set (development: rebuild the web and it takes
-    // effect without rebuilding the exe).
+    // Static web page: the copy baked into the exe.
     let rel = normalize_static(&url_path);
     if has_root_component(&rel) {
         return text_response(403, "403 forbidden");
-    }
-    if let Some(dir) = st.dist_override.as_deref() {
-        let file = dir.join(&rel);
-        if file.starts_with(dir) {
-            let mime = mime_or_octet(&file.to_string_lossy());
-            return read_file_response(&file, mime, &format!("404 {url_path}")).await;
-        }
     }
     if let Some(data) = assets::get(&rel) {
         return bytes_response(data, mime_or_octet(&rel));
@@ -367,14 +400,14 @@ async fn handle(State(st): State<Arc<AppState>>, req: Request) -> Response {
 
 #[tokio::main]
 async fn main() {
-    let port: u16 = std::env::args()
-        .nth(1)
-        .and_then(|s| s.trim().parse::<f64>().ok())
-        .map(|n| n as u16)
-        .filter(|&p| p != 0)
-        .unwrap_or(8000);
+    let port: u16 = match load_config().get("port") {
+        Some(Value::Number(n)) => n.as_u64().unwrap_or(0) as u16,
+        Some(Value::String(s)) => s.trim().parse::<u16>().unwrap_or(0),
+        _ => 0,
+    };
+    let port = if port == 0 { 8000 } else { port };
 
-    let root = find_root();
+    let root = exe_dir();
     let st = Arc::new(make_state(&root));
 
     // Warm up the Rapfi engine right away (weight loading takes ~1s) so the
@@ -397,12 +430,8 @@ async fn main() {
         }
     };
 
-    println!("仪表盘服务器已启动，根目录：{}", root.display());
-    if let Some(dir) = st.dist_override.as_deref() {
-        println!("  静态网页  用 TVDASH_DIST 指定的目录：{}", dir.display());
-    } else {
-        println!("  静态网页  用打包进 exe 的那份（{} 个文件）", assets::ASSETS.len());
-    }
+    println!("仪表盘服务器已启动，目录：{}", root.display());
+    println!("  静态网页  用打包进 exe 的那份（{} 个文件）", assets::ASSETS.len());
     println!("  本机     http://127.0.0.1:{port}/dash.html");
     if let Ok(ifaces) = if_addrs::get_if_addrs() {
         for ni in ifaces {
@@ -413,8 +442,7 @@ async fn main() {
             }
         }
     }
-    println!("\n改完 web-src/ 里的文件，跑 npm run build 后电视上按【菜单键】重新加载即可生效。");
-    println!("  （开发时也可以设 TVDASH_DIST=<仓库>/dist，让它读磁盘上的那份，不用重编 exe）");
+    println!("\n改完 web-src/ 里的文件，跑 npm run build 后重新编译服务端即可生效。");
     println!("天气接口：http://<上面的地址>/api/weather");
 
     if let Err(e) = axum::serve(

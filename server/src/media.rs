@@ -21,10 +21,6 @@ use crate::util::{
 };
 use crate::AppState;
 
-const PHOTO_LABEL: &str = "喵喵相册";
-const PHOTO_ROOT: &str = "G:/喵喵相册";
-const VIDEO_LABEL: &str = "Sing Along";
-const MUSIC_LABEL: &str = "音乐";
 const THUMB_SIZE: u32 = 320;
 const LIST_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -236,11 +232,13 @@ pub async fn handle_photos(
         None => return text_response(403, "403 forbidden"),
     };
 
+    let root = st.smf_photo_root.clone();
+
     if action == "list" {
-        return match list_smf(st, PHOTO_ROOT, &rel, &IMG_EXT).await {
+        return match list_smf(st, &root, &rel, &IMG_EXT).await {
             Some((dirs, files)) => json_response(
                 200,
-                &json!({ "label": PHOTO_LABEL, "dir": rel, "dirs": dirs, "files": files }),
+                &json!({ "label": st.photo_label.as_str(), "dir": rel, "dirs": dirs, "files": files }),
             ),
             None => json_error(502, "list failed"),
         };
@@ -256,7 +254,7 @@ pub async fn handle_photos(
             let url = format!(
                 "{}/api/thumb/{}?size={THUMB_SIZE}",
                 st.smf_base,
-                smf_encode(&smf_abs(PHOTO_ROOT, &rel, &name))
+                smf_encode(&smf_abs(&root, &rel, &name))
             );
             send_remote_range(st, headers, &url, "image/png", "取图失败：").await
         }
@@ -264,7 +262,7 @@ pub async fn handle_photos(
             let url = format!(
                 "{}/api/content/{}",
                 st.smf_base,
-                smf_encode(&smf_abs(PHOTO_ROOT, &rel, &name))
+                smf_encode(&smf_abs(&root, &rel, &name))
             );
             send_remote_range(st, headers, &url, photo_mime(&name), "取图失败：").await
         }
@@ -288,7 +286,7 @@ pub async fn handle_videos(
         return match list_smf(st, &root, &rel, &VIDEO_EXT).await {
             Some((dirs, files)) => json_response(
                 200,
-                &json!({ "label": VIDEO_LABEL, "dir": rel, "dirs": dirs, "files": files }),
+                &json!({ "label": st.video_label.as_str(), "dir": rel, "dirs": dirs, "files": files }),
             ),
             None => json_error(502, "list failed"),
         };
@@ -340,7 +338,7 @@ pub async fn handle_music(
         return match list_smf(st, &root, &rel, &AUDIO_EXT).await {
             Some((dirs, files)) => json_response(
                 200,
-                &json!({ "label": MUSIC_LABEL, "dir": rel, "dirs": dirs, "files": files }),
+                &json!({ "label": st.music_label.as_str(), "dir": rel, "dirs": dirs, "files": files }),
             ),
             None => json_error(502, "list failed"),
         };
