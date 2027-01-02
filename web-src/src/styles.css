@@ -22,6 +22,7 @@
     --cl-line: rgba(255, 255, 255, 0.18);
     /* 强调（序列蓝 400） */
     --accent: #3987e5;
+    --accent-rgb: 57, 135, 229;
     /* 状态（固定，不随主题变） */
     --good: #0ca30c;
     --warn: #fab219;
@@ -54,6 +55,21 @@ body {
     height: 100%;
     width: 100%;
     overflow: hidden;
+}
+
+/* 每个 app 的主题光晕：app 根节点（z-index 20）上挂伪元素，压在底色之上、内容之下 */
+.app-themed::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    pointer-events: none;
+    z-index: -1;
+    background:
+        radial-gradient(circle at 86% 0%, rgba(var(--accent-rgb), 0.20), rgba(var(--accent-rgb), 0) 52%),
+        radial-gradient(circle at 0% 100%, rgba(var(--accent-rgb), 0.10), rgba(var(--accent-rgb), 0) 48%);
 }
 
 /* 省电模式时把底下的内容藏掉，省得光晕动画白跑 */

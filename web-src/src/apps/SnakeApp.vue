@@ -270,7 +270,7 @@ export default {
             for (let i = this.snake.length - 1; i >= 0; i--) {
                 const s = this.snake[i];
                 const head = i === 0;
-                ctx.fillStyle = head ? '#3987e5' : 'rgba(57,135,229,0.55)';
+                ctx.fillStyle = head ? '#0ca30c' : 'rgba(12,163,12,0.55)';
                 ctx.fillRect(s.x * CELL + 1, s.y * CELL + 1, CELL - 2, CELL - 2);
                 if (head) {
                     ctx.fillStyle = 'rgba(255,255,255,0.35)';

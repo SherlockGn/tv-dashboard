@@ -34,7 +34,7 @@
         <app-list :apps="apps" :index="appIndex" :open="appListOpen"></app-list>
 
         <!-- 当前打开的 app -->
-        <component v-if="activeApp" :is="activeApp.component" ref="app"></component>
+        <component v-if="activeApp" :is="activeApp.component" ref="app" class="app-themed" :style="appThemeStyle"></component>
 
         <!-- 省电模式：0:00–6:00 默认进入，纯黑背景，只留一个很淡的时钟 -->
         <section class="psave" :class="{ on: psActive }">
@@ -204,6 +204,13 @@ export default {
         };
     },
     computed: {
+        appThemeStyle() {
+            const a = this.activeApp;
+            if (!a) {
+                return {};
+            }
+            return { '--accent': a.accent, '--accent-rgb': a.rgb };
+        },
         bgDebugWeather() {
             return BG_DEBUG_WEATHERS[this.bgDebug] || null;
         },
